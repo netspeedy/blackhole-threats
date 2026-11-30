@@ -21,7 +21,7 @@
     "astro": "7.4.13"
   },
   "devDependencies": {
-    "puppeteer": "25.18.1"
+    "puppeteer": "25.19.0"
   },
   "allowScripts": {
     "puppeteer": false,
