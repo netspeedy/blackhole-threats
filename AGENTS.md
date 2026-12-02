@@ -34,8 +34,9 @@ automation.
   pages are Markdown and MDX in `website/src/content/docs`.
 - User-facing documentation lives in the site, not in `docs/`. The files in
   `docs/` other than `release-and-publishing.md` are pointers kept so old links
-  still land somewhere; don't add guides there. Package ownership is recorded
-  in the bullets above.
+  still land somewhere; don't add guides there. `release-and-publishing.md` is
+  the maintainers' notes on release candidates, promotion, the publish
+  workflows and the site. Package ownership is recorded in the bullets above.
 - When flags, defaults, config keys, feed parsing, log messages, signals, exit
   codes, install paths or service behaviour change, update the matching site
   pages in the same change, and the README where it covers the same thing.
@@ -43,9 +44,12 @@ automation.
   fails when a flag is added or removed without updating
   `website/src/content/docs/reference/cli.mdx`.
 - The mark, the README banner, the social cards and the site's icons all come
-  from `scripts/readme/build_readme_hero.py` via `make readme-hero`. Change the
+  from `scripts/readme/build_readme_hero.py` via `make readme-hero`, which
+  needs `uv` and Chrome or Chromium (set `CHROME` if it isn't found). Change the
   generator, not the generated files. If the headline's words change, measure
-  them again with `uv run scripts/readme/measure_headline.py`.
+  them again with `uv run scripts/readme/measure_headline.py`. GitHub has no API
+  for social previews, so a changed `assets/blackhole-threats-social-card.png`
+  is uploaded by hand under Settings > General > Social preview.
 - Each sidebar group has its own colour and icon, and each header tab owns
   some of the groups and shows only those in its sidebar. Both are in
   `website/src/lib/sections.ts`, matched to the sidebar in
@@ -321,8 +325,9 @@ automation.
   `debian/changelog` commit and then tag the validated follow-up commit. Keep
   that token scoped to the minimum repository contents and workflow permission
   needed for release automation; do not introduce broader personal tokens.
-- If you change workflow behavior, update the README CI/CD, APT repository, or
-  contribution sections in the same change when operator behavior changes.
+- If you change workflow behavior, update `docs/release-and-publishing.md` in
+  the same change, and the README's APT repository or contributing sections
+  when what users see changes.
 - Build and Validate and Container Image skip jobs for changes confined to
   `website/`, `docs/`, `assets/`, `LICENSE` and root Markdown
   (`docs/release-and-publishing.md` explains). If the binary, the Debian
@@ -426,8 +431,8 @@ automation.
 - If the `make website-*` targets, the site's build inputs, or the workflows that
   publish it change, update `website/README.md` and the Website section of
   `docs/release-and-publishing.md`.
-- If workflow names, publish conditions, or security posture change, update the
-  README CI/CD and contributing sections.
+- If workflow names, publish conditions, or security posture change, update
+  `docs/release-and-publishing.md` and the README contributing section.
 - If contribution, conduct, security, support, governance, roadmap, funding, or
   impact expectations change, update the matching root project-health file and
   the README open-source support section in the same change.
