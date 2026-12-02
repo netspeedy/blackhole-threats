@@ -34,9 +34,9 @@ signed APT repository.
 
 ### Signed APT repository
 
-On Debian-family hosts the signed APT repository is the recommended production
-path. The package installs the binary, a systemd unit, the default environment
-file, a man page and the sample config in conventional places: `/usr/sbin/blackhole-threats`, `/etc/blackhole-threats.yaml`,
+On a Debian-family host, use the signed APT repository; it's how I'd run it in
+production. Along with a systemd unit, the package installs
+`/usr/sbin/blackhole-threats`, `/etc/blackhole-threats.yaml`,
 `/etc/default/blackhole-threats`, `/usr/share/man/man8/blackhole-threats.8.gz`
 and `/usr/share/doc/blackhole-threats/examples/blackhole-threats.yaml`.
 
@@ -47,7 +47,7 @@ curl -fsSL https://netspeedy.github.io/blackhole-threats/blackhole-threats-archi
 
 curl -fsSL https://netspeedy.github.io/blackhole-threats/blackhole-threats-archive-keyring.fingerprint.txt
 
-# Verify the fingerprint matches the expected archive key before proceeding.
+# Check it matches the fingerprint on https://netspeedy.github.io/blackhole-threats/installation/ before you go on.
 
 sudo tee /etc/apt/sources.list.d/blackhole-threats.sources >/dev/null <<'EOF'
 Types: deb deb-src
@@ -61,10 +61,8 @@ sudo apt update
 sudo apt install blackhole-threats
 ```
 
-The repository carries binary and source indexes, signed metadata, the archive
-key and a published fingerprint for checking the key out of band. The package
-enables the service and starts it with the example config, so once your own
-config is in `/etc/blackhole-threats.yaml`, check it and restart:
+The package enables the service and starts it with the example config. Once your
+own config is in `/etc/blackhole-threats.yaml`, check it and restart:
 
 ```bash
 sudo /usr/sbin/blackhole-threats -conf /etc/blackhole-threats.yaml -check-config
@@ -72,8 +70,8 @@ sudo systemctl restart blackhole-threats
 sudo journalctl -u blackhole-threats -f
 ```
 
-[Debian package](https://netspeedy.github.io/blackhole-threats/guides/debian/) in the docs walks through the full Debian
-path.
+The [Debian package](https://netspeedy.github.io/blackhole-threats/guides/debian/)
+guide in the docs covers the rest.
 
 ### Container image
 
@@ -100,8 +98,7 @@ checks a config and exits.
 
 ### From source
 
-Source builds use your Go toolchain and the Makefile; `go.mod` sets the minimum
-Go version.
+You'll need Go, at least the version `go.mod` asks for.
 
 ```bash
 git clone https://github.com/netspeedy/blackhole-threats.git
@@ -117,21 +114,22 @@ Check the packaged configuration without starting BGP:
 blackhole-threats -conf /etc/blackhole-threats.yaml -check-config
 ```
 
-It checks the local ASN, the router ID, the BGP ports and every feed, then exits without starting BGP:
+It checks the local ASN, the router ID, the BGP ports and every feed, then exits:
 
 ```text
 configuration OK: 10 feed(s)
 ```
 
-Before binding to production port 179, copy
-[`examples/blackhole-threats.yaml`](examples/blackhole-threats.yaml) and replace
-the local ASN, router ID, neighbors, feed URLs and communities with your own. Then
-run it once with `-once` against a lab peer or an unprivileged local port, and
-check the startup log shows the `local_as`, `router_id`, `peer_count` and
-`default_community` you expect. Only then enable the long-running service. The
-[quickstart](https://netspeedy.github.io/blackhole-threats/quickstart/) runs through this with a local feed, and
-[Operations](https://netspeedy.github.io/blackhole-threats/guides/operations/) covers rollouts, manual refreshes,
-configuration changes and day-2 work.
+Before you put it on port 179 in production, copy
+[`examples/blackhole-threats.yaml`](examples/blackhole-threats.yaml) and put in
+your own local ASN, router ID, neighbors, feed URLs and communities. Run it once
+with `-once` against a lab peer or an unprivileged local port, and check the
+startup log shows the `local_as`, `router_id`, `peer_count` and
+`default_community` you expect. Then enable the service. The
+[quickstart](https://netspeedy.github.io/blackhole-threats/quickstart/) goes
+through this with a local feed, and
+[Operations](https://netspeedy.github.io/blackhole-threats/guides/operations/)
+covers rollouts, manual refreshes, config changes and day-to-day running.
 
 ## Configuration
 
@@ -160,12 +158,15 @@ feeds:
 Each feed takes a community written as `<as>:<action>`, with both parts in the
 range 0-65535. Leave it out and the feed uses the default `<local ASN>:666`.
 With a 4-byte local ASN, above 65535, there's no default, so every feed needs
-its own community and blackhole-threats won't start until it has one. A
-local file path works as a feed URL. BGP ports default to 179 when omitted. The
-router ID has to be an IPv4 address even when some neighbors are IPv6. The
-example addresses come from documentation ranges, so replace them before you
-deploy. [Config keys](https://netspeedy.github.io/blackhole-threats/reference/configuration/) in the docs has the full
-schema, and the example file shows a fuller operator setup.
+its own community and blackhole-threats won't start until it has one.
+
+A local file path works as a feed URL, and BGP ports default to 179 if you leave
+them out. The router ID has to be an IPv4 address even when some neighbors are
+IPv6. The example addresses come from documentation ranges, so replace them
+before you deploy.
+[Config keys](https://netspeedy.github.io/blackhole-threats/reference/configuration/)
+in the docs has the full schema, and the example file is a fuller setup to copy
+from.
 
 ## Runtime controls
 
@@ -176,87 +177,88 @@ blackhole-threats -conf /path/to/blackhole-threats.yaml -log-format json -log-le
 kill -USR1 <pid>
 ```
 
-The daemon refreshes every two hours unless you set `-refresh-rate`. `-feed`
-adds a feed from the command line and can be repeated. `SIGUSR1`, or
-`systemctl reload blackhole-threats` on a packaged install, triggers an
-immediate feed refresh and route reconciliation, and `SIGHUP` does the same.
-None of them reloads the YAML or the flags, so restart the process after a
-configuration change. Logs are
+The daemon refreshes every two hours unless you set `-refresh-rate`, and `-feed`
+adds a feed from the command line (repeat it for more). `SIGUSR1` refreshes the
+feeds and reconciles the routes straight away, and so do `SIGHUP` and, on a
+packaged install, `systemctl reload blackhole-threats`. None of them reloads the
+YAML or the flags, so restart the process after a config change. Logs are
 logfmt-style by default, which suits Docker, journald and syslog;
 `-log-format json` switches to newline-delimited JSON.
 
 ## Feed behavior
 
-Feeds can be local files with no URI scheme or `http://` and `https://`
-endpoints. Text feeds can be plain prefix lists with the usual comment styles;
-the first IPv4 or IPv6 prefix on each line is used, and a bare IP address
-becomes a host prefix. JSON arrays, JSONL and NDJSON are read for the common fields
-`cidr`, `prefix`, `ip` and `address`. Feeds that share a community are grouped,
-summarised and published together, and a failure in any of them carries that
-community's last good routes forward. A feed that gives no prefixes, such as
-an empty response or an HTML error page served with a 200, counts as failed
-unless it sets `allow_empty: true`. A prefix shorter than `/8` for IPv4 or
-`/16` for IPv6, such as a stray `0.0.0.0/0`, is dropped with a warning rather
-than announced, and summarising never merges past those limits. [Feeds and communities](https://netspeedy.github.io/blackhole-threats/how-it-works/feeds/)
-and [Feed formats](https://netspeedy.github.io/blackhole-threats/reference/feed-formats/) have the parsing, grouping,
-summarisation and failure details.
+A feed is a local file with no URI scheme, or an `http://` or `https://`
+endpoint. In a text feed, blackhole-threats skips the usual comment styles and
+takes the first IPv4 or IPv6 prefix on each line, and a bare IP address becomes a
+host prefix. In JSON arrays, JSONL and NDJSON it looks for the common fields
+`cidr`, `prefix`, `ip` and `address`.
+
+Feeds that share a community are grouped, summarised and announced together, and
+if any of them fails, that community keeps its last good routes. A feed that
+gives no prefixes, such as an empty response or an HTML error page served with a
+200, counts as failed unless it sets `allow_empty: true`. With the default
+`limits`, a prefix shorter than `/8` for IPv4 or `/16` for IPv6, such as a stray
+`0.0.0.0/0`, is dropped with a warning instead of announced, and summarising
+never merges past the limits.
+[Feeds and communities](https://netspeedy.github.io/blackhole-threats/how-it-works/feeds/)
+and [Feed formats](https://netspeedy.github.io/blackhole-threats/reference/feed-formats/)
+go into the details.
 
 ## Documentation
 
-The full documentation is the [blackhole-threats docs site](https://netspeedy.github.io/blackhole-threats/): installation,
-how a refresh turns feeds into routes, guides for the Debian package, the
-container, router policy and operations, and a reference for every flag, config
-key, feed format and log message. The files in [`docs/`](docs/README.md) point
-there, apart from [Release and publishing](docs/release-and-publishing.md), which
-covers release candidates, stable promotion, the publish workflows and the site
-itself for maintainers.
+The full docs are on the [blackhole-threats docs site](https://netspeedy.github.io/blackhole-threats/):
+installation, how a refresh turns feeds into routes, guides for the Debian
+package, the container, router policy and operations, and a reference for every
+flag, config key, feed format and log message. The files in [`docs/`](docs/README.md)
+just point there, apart from [Release and publishing](docs/release-and-publishing.md),
+which is the maintainers' notes on release candidates, promotion, the publish
+workflows and the site.
 
 ## Releases and CI/CD
 
-Every push to `main` runs Build and Validate, and once it passes the release
-workflow cuts the next release candidate from the merged commit history and runs
-the prerelease publish path. When that passes and the release only holds
-automated updates from Dependabot, Renovate or this repository's workflows, the
-same run promotes the candidate to the stable release, which publishes the APT
-repository and the `latest` image. A release-bearing change a person merged
-waits at the candidate until someone runs the Promote Release Candidate
-workflow. Pull requests only
-validate: they build, test and package, but never see signing or publish
-credentials.
+Every push to `main` runs Build and Validate. Once it passes, a release-bearing
+change such as `feat:` or `fix:` tags a release candidate and publishes it as a
+prerelease. If every release-bearing commit since the last stable release came
+from Dependabot, Renovate or this repository's own workflows, the same run
+promotes the candidate to stable, which publishes the APT repository and the
+`latest` image. Otherwise it waits at the candidate: promote it with the Promote
+Release Candidate workflow when you're happy with it. Pull requests only build,
+test and package, and never see signing or publish credentials.
 
-Releases publish Linux tarballs for `amd64`, `arm64` and `arm`, Debian binary
-packages for `amd64`, `arm64` and `armhf`, and GHCR images from trusted release
-tags. Stable releases add the Debian source package, `deb-src` indexes and signed
-APT metadata on GitHub Pages. The GitHub Release carries the operator assets and
-checksums, not maintainer byproducts such as dbgsym, buildinfo or changes files.
-When a release starts a new minor line, the outgoing line's docs are archived and
-stay on the site under their own path, such as `/blackhole-threats/v1.1/`.
+Every release has Linux tarballs for `amd64`, `arm64` and `arm`, Debian binary
+packages for `amd64`, `arm64` and `armhf`, the Debian source package and GHCR
+images. Stable releases also update the signed APT repository on GitHub Pages,
+`deb-src` indexes included. The GitHub Release carries the tarballs, the packages
+and a checksum file, without the dbgsym, buildinfo or changes files. When a new
+minor version ships, the previous one's docs stay on the site under their own
+path, such as `/blackhole-threats/v1.1/`.
 [Release and publishing](docs/release-and-publishing.md) has the details.
 
 ## Contributing and support
 
-Contributions should keep route behavior easy to understand, keep packaging and
-releases reproducible, and avoid undocumented surprises in BGP policy or install
-paths. If behavior changes, the README, packaging, workflows and docs change with
-it. The [contributing guide](CONTRIBUTING.md) covers pull request expectations,
-release-note labels, validation scope and public-repo workflow safety.
+If you'd like to contribute, keep route behavior easy to follow, keep packaging
+and releases reproducible, and don't spring surprises in BGP policy or install
+paths. When behavior changes, update the README, packaging, workflows and docs in
+the same pull request. The [contributing guide](CONTRIBUTING.md) covers what to
+test, release-note labels, and keeping workflows safe in a public repo.
 
-Operator questions, deployment notes, feed ideas and roadmap discussion are
-welcome in [GitHub Discussions](https://github.com/netspeedy/blackhole-threats/discussions).
-The project health files are [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md),
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [GOVERNANCE.md](GOVERNANCE.md),
-[ROADMAP.md](ROADMAP.md), [FUNDING.md](FUNDING.md) and
-[OPEN_SOURCE_IMPACT.md](OPEN_SOURCE_IMPACT.md).
+Questions, deployment notes, feed ideas and roadmap talk are all welcome in
+[GitHub Discussions](https://github.com/netspeedy/blackhole-threats/discussions).
+Report security issues privately, as [SECURITY.md](SECURITY.md) describes.
+[SUPPORT.md](SUPPORT.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md),
+[GOVERNANCE.md](GOVERNANCE.md), [ROADMAP.md](ROADMAP.md), [FUNDING.md](FUNDING.md)
+and [OPEN_SOURCE_IMPACT.md](OPEN_SOURCE_IMPACT.md) cover the rest of how the
+project runs.
 
-The original [`ebarkie/blackhole-threats`](https://github.com/ebarkie/blackhole-threats)
-by Eric Barkie, published as Blackhole threats (with GoBGP), established the
-pattern of advertising threat-feed routes with GoBGP. This repository carries
-that model forward with current Go toolchains, packaging, container images and
-automated release validation; credit for the original idea is his.
+blackhole-threats started as Eric Barkie's
+[`ebarkie/blackhole-threats`](https://github.com/ebarkie/blackhole-threats),
+published as Blackhole threats (with GoBGP), and the idea of announcing
+threat-feed routes with GoBGP is his. I've carried it on with current Go
+toolchains, packaging, container images and automated releases.
 
 ## Development
 
-These checks are the minimum before a code change lands:
+Before a code change goes in, run at least these:
 
 ```bash
 make fmt-check
@@ -272,17 +274,11 @@ targets and how the site is published. If you add, rename or remove a flag,
 update the CLI reference page in the same change: `TestCLIReferenceCoversEveryFlag`
 in `cmd/blackhole-threats` fails until the page matches.
 
-The banner at the top of this page and the social cards are generated. Edit the
-copy, layout or timing in `scripts/readme/build_readme_hero.py` and run `make
-readme-hero`. That rebuilds `assets/blackhole-threats-readme-hero.svg`, the
-website's share card, mark and icons, and
-`assets/blackhole-threats-social-card.png`, which is the image for GitHub's
-social preview and is uploaded by hand in the repository settings. It runs the
-script with `uv`, which installs the pinned fontTools it subsets the fonts with, and
-renders the cards with headless Chrome or Chromium. The fonts come from
-assets.netspeedy.io, so the first run needs network access. If you change the
-headline's words, measure them again with `uv run
-scripts/readme/measure_headline.py`.
+The banner, the social card, and the website's share card, mark and icons all
+come from `scripts/readme/build_readme_hero.py`. Change them there and run
+`make readme-hero` to rebuild the lot; you'll need `uv` and Chrome or Chromium.
+GitHub has no API for social previews, so the social card is uploaded by hand in
+the repository settings.
 
 ## License
 
