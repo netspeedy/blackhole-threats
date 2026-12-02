@@ -33,10 +33,12 @@ automation.
   the front of the signed APT repository, which shares its Pages root. The
   pages are Markdown and MDX in `website/src/content/docs`.
 - User-facing documentation lives in the site, not in `docs/`. The files in
-  `docs/` other than `release-and-publishing.md` are pointers kept so old links
-  still land somewhere; don't add guides there. `release-and-publishing.md` is
-  the maintainers' notes on release candidates, promotion, the publish
-  workflows and the site. Package ownership is recorded in the bullets above.
+  `docs/` are pointers kept so old links still land somewhere; don't add guides
+  there. Releasing, publishing and other steps only the owner takes are
+  recorded in this file, under Versioning, Release, and Packaging Rules and
+  GitHub Actions & Public Repo Security, and stay out of the README, `docs/`,
+  `website/README.md`, `CONTRIBUTING.md` and the site. Package ownership is
+  recorded in the bullets above.
 - When flags, defaults, config keys, feed parsing, log messages, signals, exit
   codes, install paths or service behaviour change, update the matching site
   pages in the same change, and the README where it covers the same thing.
@@ -118,7 +120,10 @@ automation.
   ```
 - Build the docs site, then validate the built output (pages, search index,
   icons, share card and every internal link). The check reads `website/dist`,
-  so it always runs after the build:
+  so it always runs after the build. The build is `astro build --force`, which
+  logs "data store cleared": Astro notices config changes but not edits to the
+  Markdown plugins in `website/src/lib`, so a cached build could keep pages
+  rendered by the old code:
   ```bash
   make website-install
   make website-build
@@ -137,8 +142,8 @@ automation.
 - Serve the site with live reload while editing pages with `make website-dev`.
   When Astro detects an agent it starts the server in the background and
   returns, so stop it afterwards with `cd website && npx astro dev stop`.
-  `website/README.md` summarises the folder, its targets and how it's
-  published; keep it in step when any of those change.
+  `website/README.md` summarises the folder and its targets for contributors;
+  keep it in step when either changes, and keep publishing details out of it.
 - When editing the APT repository builder, at minimum syntax-check it:
   ```bash
   bash -n scripts/build-apt-repository.sh
@@ -167,7 +172,7 @@ automation.
 - The default branch is `main`.
 - Stable release tags are `v<major>.<minor>.<patch>` and prerelease tags are
   `v<major>.<minor>.<patch>-rc.<n>`; do not invent a parallel tag scheme
-  without updating the workflows, README, and release docs together.
+  without updating the workflows, README, and this file together.
 - Local and CI builds derive version metadata from git and inject it through
   linker flags into `internal/buildinfo`; do not hardcode release versions in Go
   source files.
@@ -194,6 +199,26 @@ automation.
   stable publish workflows (release assets, container image, APT repository).
   A release-bearing change a person merged waits at the candidate until
   someone runs `Promote Release Candidate`, so keep `main` releasable.
+- `Promote Release Candidate` takes the candidate's tag (`prerelease_tag`,
+  such as `v1.2.3-rc.2`), tags the same commit stable and waits for the stable
+  publish workflows. It also finishes an automatic promotion that failed
+  partway.
+- To replay a publish for an existing tag, dispatch Release Assets, Container
+  Image or Publish Signed Debian Repository from `main` with
+  `release_ref=<tag>`. Don't re-run the tag's old run: it runs the workflow as
+  it was at that tag.
+- A stable release is healthy only when Release Assets, Container Image and
+  Publish Signed Debian Repository have all succeeded for the same tag and the
+  APT repository matches the release assets. When the APT repository didn't
+  update, check the release reached a stable tag rather than waiting at its
+  candidate, that the `apt-repository` environment secrets are present, and
+  that Pages publishes from GitHub Actions.
+- The release workflows publish straight to the tagged GitHub Release and
+  delete stale `untagged-*` drafts for the same tag first. If one is left
+  behind, delete that draft by its ID, never the published release.
+- Release Drafter keeps a draft only while `scripts/next-release.sh` finds
+  release-bearing commits queued. Otherwise it deletes its own drafts (their
+  body has `## Included Changes`) and leaves hand-written drafts alone.
 - The checked-in `debian/changelog` must track the latest stable package
   version present on `main`. Automated release runs update it with
   `scripts/update-debian-changelog.sh` on a `chore(release): update Debian
@@ -237,6 +262,38 @@ automation.
 - Website-only GitHub Pages refreshes from `main` should reuse the latest
   published repository snapshot rather than forcing a new release tag or
   rebuilding unsigned repository metadata.
+- Both Pages workflows write the stable release's tag and the archive key's
+  fingerprint to a JSON file, pass it to the build in `SITE_METADATA_FILE` and
+  publish it as `website-metadata.json`. Publish Signed Debian Repository takes
+  them from the tag it publishes and the key it signed with, Deploy Pages Site
+  from the restored APT snapshot. Local and pull request builds fall back to
+  the newest local tag and leave the fingerprint out.
+- When a new line's first release (`vX.Y.0`) publishes, Release Assets finds
+  the outgoing line's last commit with `scripts/docs-archive-commit.sh` (the
+  same `feat:` and breaking-change rules as `next-release.sh`), builds it with
+  `SITE_ARCHIVE` set and attaches `blackhole-threats-docs-<line>.tar.gz` to
+  that line's last release. A failed archive doesn't fail the release, which
+  the release automation waits on: the job says so in its summary and the line
+  stays unpublished. v1.1 is the first archived line; a line older than the
+  Starlight site is skipped.
+- Both Pages workflows unpack every archive with
+  `scripts/download-docs-archives.sh` before `make website-check` and list the
+  lines in `versions.json` at the root, which archived lines read when they
+  load. Publish Signed Debian Repository takes the script from its own commit,
+  since a republish checks out an older tag, and carries on without the
+  archives if it fails. Deploy Pages Site runs after it and after stable
+  Release Assets runs, so whichever finishes last publishes a new archive.
+- To rebuild a lost archive, build the commit the script prints with the line
+  set, upload it, then run Deploy Pages Site. Without `SITE_METADATA_FILE` the
+  pages leave out the APT fingerprint; the docs-archive job in
+  `release-assets.yml` shows how it writes that file:
+  ```bash
+  git checkout "$(bash scripts/docs-archive-commit.sh v1.1.7 v1.2.0)"
+  SITE_ARCHIVE=v1.1 make website-build
+  SITE_ARCHIVE=v1.1 make website-check
+  tar -C website/dist -czf blackhole-threats-docs-v1.1.tar.gz .
+  gh release upload v1.1.7 blackhole-threats-docs-v1.1.tar.gz --clobber
+  ```
 - Documentation-only, README-only, architecture-only, website-only, and
   Pages-only changes are non-release-bearing: they never start a release on
   their own, and they refresh the GitHub Pages site from `main`.
@@ -314,25 +371,50 @@ automation.
 - Keep the APT signing material in the protected `apt-repository` GitHub Actions
   environment. Do not move archive-signing secrets to broad repository-level
   secrets.
-- Prefer the repo-scoped `GITHUB_TOKEN` for in-repo Dependabot merge automation
-  under the current repository settings. Do not introduce a long-lived personal
-  access token just to merge Dependabot PRs unless branch protection or GitHub
-  App policy changes make that necessary. If workflow-file Dependabot PRs also
-  need to merge automatically, the supported exception is an optional
-  `AUTOMATION_AUTOMERGE_TOKEN` with the minimum extra workflow permission needed
-  for that class of PR.
-- Automated releases may need `RELEASE_AUTOMATION_TOKEN` to push the generated
-  `debian/changelog` commit and then tag the validated follow-up commit. Keep
-  that token scoped to the minimum repository contents and workflow permission
-  needed for release automation; do not introduce broader personal tokens.
-- If you change workflow behavior, update `docs/release-and-publishing.md` in
-  the same change, and the README's APT repository or contributing sections
-  when what users see changes.
+- Dependabot pull requests merge as soon as Build and Validate passes on their
+  head. Refresh Build and Runtime Pins opens its pull request with
+  `GITHUB_TOKEN`, so its `pull_request` workflows don't start; it dispatches
+  Build and Validate and a validation-only Container Image run on its branch
+  instead, and the daily 05:00 UTC Dependabot Merge sweep merges it once both
+  have passed. Dispatch Dependabot Merge to sweep sooner. When GitHub can't
+  merge yet, the workflow enables auto-merge instead. It only takes open,
+  non-draft pull requests by `dependabot[bot]` or `github-actions[bot]`, and
+  needs branch protection to allow squash merges, and rebase merges for the
+  pin refresh.
+- The pin refresh is titled `container:`, because everything it changes ships
+  in the image, and the site's npm updates are titled `chore:`, because the
+  site isn't in the package.
+- Dependabot Merge merges with the `AUTOMATION_AUTOMERGE_TOKEN` organisation
+  secret. Without it the workflow falls back to `GITHUB_TOKEN`, whose merges
+  start no push workflows, so `main` isn't validated and nothing releases, and
+  which can't merge pull requests that change `.github/workflows/`. If
+  automated merges stop releasing, check the secret is still shared with this
+  repository.
+- Release automation pushes the `debian/changelog` commit and the stable tag,
+  and `Promote Release Candidate` the stable tag, with the
+  `RELEASE_AUTOMATION_TOKEN` organisation secret. Both fail without it, because
+  a commit or tag pushed with `GITHUB_TOKEN` starts no workflows. The candidate
+  tag can fall back to `GITHUB_TOKEN`, since Automated Release Candidate
+  dispatches the candidate's Release Assets and Container Image runs itself,
+  but GitHub refuses that push when a release-bearing commit changed
+  `.github/workflows/`. Keep that token to contents and workflows write; don't
+  introduce broader personal tokens.
+- If you change workflow behavior, update the matching rules in this section
+  and in Versioning, Release, and Packaging Rules in the same change, and the
+  README's APT repository or contributing sections when what users see
+  changes.
 - Build and Validate and Container Image skip jobs for changes confined to
-  `website/`, `docs/`, `assets/`, `LICENSE` and root Markdown
-  (`docs/release-and-publishing.md` explains). If the binary, the Debian
-  package, the APT layout or the image ever read a file under one of those
-  paths, take it off the list in both workflows.
+  `website/`, `docs/`, `assets/`, `LICENSE` and root Markdown. Build and
+  Validate still runs Quality when the site changes, because the Go tests read
+  its CLI reference page, and still concludes green, so the merge and release
+  workflows treat the change as validated. On `main` it compares with the last
+  commit it passed on, not the previous push, so a cancelled run can't let
+  code through untested. Manual dispatches run everything. If the binary, the
+  Debian package, the APT layout or the image ever read a file under one of
+  those paths, take it off the list in both workflows.
+- CI sets up the newest Node 22 release (`check-latest`), since a runner's
+  cached Node can be older than Astro's minimum, which is `engines` in
+  `website/package.json`.
 
 ## Testing Guidelines
 
@@ -428,11 +510,13 @@ automation.
   package section and the site's Debian package and Files and paths pages.
 - If APT publication, signing, or Pages behavior changes, update the README APT
   repository section.
-- If the `make website-*` targets, the site's build inputs, or the workflows that
-  publish it change, update `website/README.md` and the Website section of
-  `docs/release-and-publishing.md`.
+- If the `make website-*` targets or the site's build inputs change, update
+  `website/README.md`. If the site's build inputs or the workflows that publish
+  it change, update the Pages and docs-archive rules in Versioning, Release,
+  and Packaging Rules.
 - If workflow names, publish conditions, or security posture change, update
-  `docs/release-and-publishing.md` and the README contributing section.
+  Versioning, Release, and Packaging Rules and GitHub Actions & Public Repo
+  Security in this file, and the README contributing section.
 - If contribution, conduct, security, support, governance, roadmap, funding, or
   impact expectations change, update the matching root project-health file and
   the README open-source support section in the same change.

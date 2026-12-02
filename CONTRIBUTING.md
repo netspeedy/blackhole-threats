@@ -6,8 +6,7 @@ ship through the normal release path.
 
 ## Ground Rules
 
-- Keep `main` releasable. A successful validation run on `main` can create the
-  next release candidate.
+- Keep `main` releasable. Anything merged can go out in the next release.
 - Keep routing behavior explicit and documented. Surprising route announcement
   or withdrawal changes need tests and operator notes.
 - Keep packaging, container, Debian, and README behavior aligned when install or
@@ -30,8 +29,6 @@ Useful background:
   for operator-facing behavior
 - [AGENTS.md](AGENTS.md#project-structure--module-organization) for package
   boundaries
-- [docs/release-and-publishing.md](docs/release-and-publishing.md) for release
-  automation and publishing rules
 - [examples/blackhole-threats.yaml](examples/blackhole-threats.yaml) for the
   reference configuration shape
 
@@ -86,22 +83,10 @@ Pull request descriptions should include:
 
 Preferred commit and pull request subjects use conventional prefixes such as
 `feat:`, `fix:`, `docs:`, `ci:`, `container:`, `packaging:`, or `deps:`.
-
-Release automation treats these prefixes as release-bearing by default:
-
-- `feat:` creates a minor release candidate
-- `fix:`, `perf:`, `revert:`, `container:`, `build:`, `deps:`, and
-  `packaging:` create patch release candidates
-- `BREAKING CHANGE:` in the body or `type!:` in the subject creates a major
-  release candidate
-
-These prefixes are normally non-release-bearing:
-
-- `docs:`
-- `ci:`
-- `chore:`
-- `test:`
-- `refactor:`
+`feat:` cuts a minor release; `fix:`, `perf:`, `revert:`, `container:`, `build:`,
+`deps:` and `packaging:` a patch; `BREAKING CHANGE:` in the body or `type!:` in
+the subject a major; and `docs:`, `ci:`, `chore:`, `test:` and `refactor:` don't
+cut one.
 
 ## Documentation
 
@@ -109,7 +94,6 @@ Keep docs close to behavior:
 
 - config schema changes need README, docs, and example config updates
 - packaging or service changes need Debian and README updates
-- release workflow changes need release documentation updates
 - security or support process changes need the root project-health files updated
 
 ## Conduct
