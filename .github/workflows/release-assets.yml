@@ -517,8 +517,7 @@ jobs:
             }' > "${RUNNER_TEMP}/archive-metadata.json"
 
       # A failed archive mustn't fail the release, which the release automation waits on. The
-      # summary says what happened, and docs/release-and-publishing.md has the steps to build one
-      # by hand.
+      # summary says what happened, and AGENTS.md has the steps to build one by hand.
       - name: Build the archived docs
         id: build
         if: steps.line.outputs.archive == 'true'
@@ -544,8 +543,8 @@ jobs:
       - name: Report a failed archive
         if: steps.line.outputs.archive == 'true' && steps.build.outputs.built != 'true'
         run: |
-          echo "::warning::The ${{ steps.line.outputs.line }} docs archive didn't build, so the line isn't published. See docs/release-and-publishing.md to build it by hand."
-          echo "The archive didn't build; see the step log. docs/release-and-publishing.md has the steps to build it by hand." >> "${GITHUB_STEP_SUMMARY}"
+          echo "::warning::The ${{ steps.line.outputs.line }} docs archive didn't build, so the line isn't published. See AGENTS.md to build it by hand."
+          echo "The archive didn't build; see the step log. AGENTS.md has the steps to build it by hand." >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload archived docs
         if: steps.build.outputs.built == 'true'
