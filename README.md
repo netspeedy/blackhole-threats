@@ -209,30 +209,18 @@ go into the details.
 The full docs are on the [blackhole-threats docs site](https://netspeedy.github.io/blackhole-threats/):
 installation, how a refresh turns feeds into routes, guides for the Debian
 package, the container, router policy and operations, and a reference for every
-flag, config key, feed format and log message. The files in [`docs/`](docs/README.md)
-just point there, apart from [Release and publishing](docs/release-and-publishing.md),
-which is the maintainers' notes on release candidates, promotion, the publish
-workflows and the site.
+flag, config key, feed format and log message.
 
-## Releases and CI/CD
+## Releases
 
-Every push to `main` runs Build and Validate. Once it passes, a release-bearing
-change such as `feat:` or `fix:` tags a release candidate and publishes it as a
-prerelease. If every release-bearing commit since the last stable release came
-from Dependabot, Renovate or this repository's own workflows, the same run
-promotes the candidate to stable, which publishes the APT repository and the
-`latest` image. Otherwise it waits at the candidate: promote it with the Promote
-Release Candidate workflow when you're happy with it. Pull requests only build,
-test and package, and never see signing or publish credentials.
-
-Every release has Linux tarballs for `amd64`, `arm64` and `arm`, Debian binary
-packages for `amd64`, `arm64` and `armhf`, the Debian source package and GHCR
-images. Stable releases also update the signed APT repository on GitHub Pages,
-`deb-src` indexes included. The GitHub Release carries the tarballs, the packages
-and a checksum file, without the dbgsym, buildinfo or changes files. When a new
-minor version ships, the previous one's docs stay on the site under their own
-path, such as `/blackhole-threats/v1.1/`.
-[Release and publishing](docs/release-and-publishing.md) has the details.
+Release candidates are published as prereleases. Every release has Linux
+tarballs for `amd64`, `arm64` and `arm`, Debian binary packages for `amd64`,
+`arm64` and `armhf`, the Debian source package and GHCR images. Stable releases
+also update the signed APT repository on GitHub Pages, `deb-src` indexes
+included. The GitHub Release carries the tarballs, the packages and a checksum
+file, without the dbgsym, buildinfo or changes files. When a new minor version
+ships, the previous one's docs stay on the site under their own path, such as
+`/blackhole-threats/v1.1/`.
 
 ## Contributing and support
 
@@ -240,7 +228,8 @@ If you'd like to contribute, keep route behavior easy to follow, keep packaging
 and releases reproducible, and don't spring surprises in BGP policy or install
 paths. When behavior changes, update the README, packaging, workflows and docs in
 the same pull request. The [contributing guide](CONTRIBUTING.md) covers what to
-test, release-note labels, and keeping workflows safe in a public repo.
+test, how to title commits and pull requests, and keeping workflows safe in a
+public repo.
 
 Questions, deployment notes, feed ideas and roadmap talk are all welcome in
 [GitHub Discussions](https://github.com/netspeedy/blackhole-threats/discussions).
@@ -270,15 +259,9 @@ make build
 `make docker-build` builds the container image and `make package` builds the
 Debian package. The [docs site](https://netspeedy.github.io/blackhole-threats/) is built with Astro and Starlight from
 `website/`, and its [README](website/README.md) covers the `make website-*`
-targets and how the site is published. If you add, rename or remove a flag,
-update the CLI reference page in the same change: `TestCLIReferenceCoversEveryFlag`
-in `cmd/blackhole-threats` fails until the page matches.
-
-The banner, the social card, and the website's share card, mark and icons all
-come from `scripts/readme/build_readme_hero.py`. Change them there and run
-`make readme-hero` to rebuild the lot; you'll need `uv` and Chrome or Chromium.
-GitHub has no API for social previews, so the social card is uploaded by hand in
-the repository settings.
+targets. If you add, rename or remove a flag, update the CLI reference page in
+the same change: `TestCLIReferenceCoversEveryFlag` in `cmd/blackhole-threats`
+fails until the page matches.
 
 ## License
 
