@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-  pull_request_target:
+  pull_request:
     branches:
       - main
     types:
@@ -29,6 +29,8 @@ permissions:
 jobs:
   update_release_draft:
     name: Update Release Draft
+    # Pull requests from forks get a read-only token, so only this repository's own are labelled.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
 
     steps:
@@ -81,7 +83,7 @@ jobs:
             }
 
       - name: Auto-label pull request
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: release-drafter/release-drafter/autolabeler@v7.11.0
         with:
           config-name: release-drafter.yml
@@ -89,7 +91,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Determine whether a release draft is needed
-        if: github.event_name != 'pull_request_target'
+        if: github.event_name != 'pull_request'
         id: release_gate
         run: |
           while IFS='=' read -r key value; do
@@ -97,7 +99,7 @@ jobs:
           done < <(bash scripts/next-release.sh)
 
       - name: Delete stale automated draft release
-        if: github.event_name != 'pull_request_target' && steps.release_gate.outputs.release_required != 'true'
+        if: github.event_name != 'pull_request' && steps.release_gate.outputs.release_required != 'true'
         uses: actions/github-script@v9
         with:
           script: |
@@ -134,7 +136,7 @@ jobs:
             }
 
       - name: Update draft release
-        if: github.event_name != 'pull_request_target' && steps.release_gate.outputs.release_required == 'true'
+        if: github.event_name != 'pull_request' && steps.release_gate.outputs.release_required == 'true'
         uses: release-drafter/release-drafter@v7.11.0
         with:
           config-name: release-drafter.yml
