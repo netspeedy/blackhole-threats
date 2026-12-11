@@ -1,0 +1,36 @@
+Package: blackhole-threats
+Version: 1.1.15-1
+Architecture: armhf
+Maintainer: Simon Oakes <813389+soakes@users.noreply.github.com>
+Installed-Size: 16932
+Filename: pool/main/b/blackhole-threats/blackhole-threats_1.1.15-1_armhf.deb
+Size: 4409784
+MD5sum: f62ea80f8c8ce3b332efbd7c4e11d6f3
+SHA1: ec55a581e5499884e4209d0e3267fcd4c6553b39
+SHA256: 8262c46f8f9955c9f0de10ce524a623692e7f644905a3fc405b675deabe00a80
+Section: net
+Priority: optional
+Homepage: https://github.com/netspeedy/blackhole-threats
+Description: Threat-feed-driven RTBH route server
+ Stand-alone BGP route server based on GoBGP which downloads IPv4/v6 threat
+ feeds on a periodic basis, summarises them, and maintains them as routes.
+ Routers can then iBGP peer with it and blackhole these routes.
+
+Package: blackhole-threats-dbgsym
+Source: blackhole-threats
+Version: 1.1.15-1
+Auto-Built-Package: debug-symbols
+Architecture: armhf
+Maintainer: Simon Oakes <813389+soakes@users.noreply.github.com>
+Installed-Size: 7124
+Depends: blackhole-threats (= 1.1.15-1)
+Filename: pool/main/b/blackhole-threats/blackhole-threats-dbgsym_1.1.15-1_armhf.deb
+Size: 5603476
+MD5sum: 8e6727ba83e341a466f4ac84d7266de9
+SHA1: 2fc5bebfaae80e8363d3726db4486454f7e285c8
+SHA256: 5a995e0baf40b7bb8617dac4869e9742c3929b7bd32cedafc779a0361dded6bc
+Section: debug
+Priority: optional
+Description: debug symbols for blackhole-threats
+Build-Ids: 575ea87b4d78ae18ce58d320fd9ad671c6440c9c
+
