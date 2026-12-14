@@ -4,7 +4,9 @@
 // icons and share card are the sizes link previews and browsers expect, that every page carries
 // the share and icon tags, and that every link into the site resolves under the base GitHub
 // Pages serves it from. The site root comes from the build's versions.json, where the latest line
-// is listed at the root.
+// is listed at the root. It also fails when the svgo override in package.json should change:
+// svgo's own range accepts the patched css-what, svgo wants a newer major than the override pins,
+// or svgo is no longer installed.
 //
 // With SITE_ARCHIVE set, dist/ is an archived release line built for <root><line>/, and its links
 // to the root (the latest docs and the other lines) can't be checked from here. Without it, any
@@ -152,8 +154,11 @@ for (const file of walk(dist, (f) => f.endsWith(".html"))) {
 // The svgo override in package.json, which gives svgo the patched css-what until its own ranges
 // allow it.
 const override = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).overrides?.svgo;
-if (override) {
-  const wants = JSON.parse(readFileSync(path.join(root, "node_modules", "svgo", "package.json"), "utf8")).dependencies;
+const svgo = path.join(root, "node_modules", "svgo", "package.json");
+if (override && !existsSync(svgo)) {
+  fail("svgo is no longer installed; remove the svgo override from website/package.json");
+} else if (override) {
+  const wants = JSON.parse(readFileSync(svgo, "utf8")).dependencies;
   const major = (range) => Number(/\d+/.exec(range ?? "")?.[0]);
   if (major(wants["css-what"]) >= major(override["css-what"])) {
     fail("svgo now accepts the patched css-what; remove the svgo override from website/package.json");
