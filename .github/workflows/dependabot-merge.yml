@@ -64,17 +64,58 @@ jobs:
         run: |
           set -euo pipefail
 
+          is_retryable_gh_error() {
+            case "$1" in
+              *"HTTP 5"*|*"No server is currently available"*|*"try resubmitting"*| \
+              *"Something went wrong while executing your query"*|*"TLS handshake timeout"*|*"i/o timeout"*| \
+              *"connection reset"*|*"connection refused"*|*"net/http: request canceled"*|*"EOF"*|*"rate limit"*)
+                return 0
+                ;;
+              *)
+                return 1
+                ;;
+            esac
+          }
+
+          gh_retry() {
+            local attempt delay max_attempts output status
+
+            attempt=1
+            delay=5
+            max_attempts=5
+
+            while true; do
+              if output="$("$@" 2>&1)"; then
+                printf '%s' "${output}"
+                return 0
+              else
+                status=$?
+              fi
+
+              if [ "${attempt}" -ge "${max_attempts}" ] || ! is_retryable_gh_error "${output}"; then
+                printf '%s\n' "${output}" >&2
+                return "${status}"
+              fi
+
+              printf 'GitHub API call failed transiently (attempt %s/%s), retrying in %ss: %s\n' \
+                "${attempt}" "${max_attempts}" "${delay}" "$(printf '%s' "${output}" | tail -n1)" >&2
+              sleep "${delay}"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+
           prs="$(printf '%s\n' "${WORKFLOW_RUN_PULL_REQUESTS:-[]}" | jq -r '.[].number')"
           prs="$(printf '%s\n' "${prs}" | sed '/^$/d')"
 
           if [ -z "${prs}" ]; then
             if [ -n "${WORKFLOW_RUN_HEAD_BRANCH:-}" ]; then
               prs="$(
-                gh pr list --state open --head "${WORKFLOW_RUN_HEAD_BRANCH}" --json number \
+                gh_retry gh pr list --state open --head "${WORKFLOW_RUN_HEAD_BRANCH}" --json number \
                   --jq '.[].number'
               )"
             else
-              prs="$(gh pr list --state open --json number --jq '.[].number')"
+              prs="$(gh_retry gh pr list --state open --json number --jq '.[].number')"
             fi
           fi
 
@@ -82,7 +123,7 @@ jobs:
           while IFS= read -r pr_number; do
             [ -n "${pr_number}" ] || continue
 
-            pr_json="$(gh pr view "${pr_number}" --json number,author,baseRefName,headRefOid,state,isDraft)"
+            pr_json="$(gh_retry gh pr view "${pr_number}" --json number,author,baseRefName,headRefOid,state,isDraft)"
             author="$(jq -r '.author.login // ""' <<<"${pr_json}")"
             base_ref="$(jq -r '.baseRefName // ""' <<<"${pr_json}")"
             state="$(jq -r '.state // ""' <<<"${pr_json}")"
@@ -340,7 +381,7 @@ jobs:
 
             if [ "${mergeable}" = "CONFLICTING" ] || [ "${merge_state_status}" = "DIRTY" ]; then
               skipped=$((skipped + 1))
-              summary_row "${link}" skipped "Merge conflicts need manual attention."
+              summary_row "${link}" skipped "It conflicts with main; Dependabot rebases it or its refresh rebuilds it on main, and the next run merges it."
               continue
             fi
 
