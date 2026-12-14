@@ -149,6 +149,19 @@ for (const file of walk(dist, (f) => f.endsWith(".html"))) {
   }
 }
 
+// The svgo override in package.json, which gives svgo the patched css-what until its own ranges
+// allow it.
+const override = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).overrides?.svgo;
+if (override) {
+  const wants = JSON.parse(readFileSync(path.join(root, "node_modules", "svgo", "package.json"), "utf8")).dependencies;
+  const major = (range) => Number(/\d+/.exec(range ?? "")?.[0]);
+  if (major(wants["css-what"]) >= major(override["css-what"])) {
+    fail("svgo now accepts the patched css-what; remove the svgo override from website/package.json");
+  } else if (Object.keys(override).some((name) => major(wants[name]) > major(override[name]))) {
+    fail("the svgo override now holds svgo back; update or remove it");
+  }
+}
+
 if (errors.length > 0) {
   console.error("Website validation failed:\n");
   for (const error of errors) console.error(`- ${error}`);
