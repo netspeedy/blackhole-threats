@@ -159,6 +159,15 @@ jobs:
             printf '%s' "$1" | sed 's/|/\\|/g'
           }
 
+          summary_row() {
+            printf '| %s | %s | %s |\n' "$1" "$2" "$(escape_markdown "$3")" >> "${GITHUB_STEP_SUMMARY}"
+            if [ "$2" = failed ]; then
+              printf '::error::#%s failed: %s\n' "${pr_number}" "$(printf '%s' "$3" | sed 's/%/%25/g')"
+            else
+              printf '#%s %s: %s\n' "${pr_number}" "$2" "$3"
+            fi
+          }
+
           merge_result_detail() {
             local title="$1"
             local action="$2"
@@ -203,6 +212,77 @@ jobs:
             printf ' Verified against successful Build and Validate run %s.' "${validation_url}"
           }
 
+          # Sets merge_kind on success. On a refusal, logs what GitHub said and keeps the
+          # last answer in merge_output.
+          merge_once() {
+            local output
+            if output="$(gh pr merge "${merge_args[@]}" 2>&1)"; then
+              merge_kind=merged
+              return 0
+            fi
+            printf 'GitHub refused to merge #%s:\n%s\n' "${pr_number}" "$(printf '%s\n' "${output}" | sed 's/^/  /')"
+            if grep -Fq "add the \`--auto\` flag" <<<"${output}"; then
+              if output="$(gh pr merge --auto "${merge_args[@]}" 2>&1)"; then
+                merge_kind=auto-merge
+                return 0
+              fi
+              printf 'GitHub refused auto-merge for #%s:\n%s\n' \
+                "${pr_number}" "$(printf '%s\n' "${output}" | sed 's/^/  /')"
+            fi
+            merge_output="${output}"
+            return 1
+          }
+
+          # GitHub refuses a merge while it recomputes mergeability after another one moves main,
+          # so a refusal is judged by the pull request's state once that has settled.
+          classify_refusal() {
+            local state mergeable merge_state head view=''
+            for _ in 1 2 3 4 5 6; do
+              sleep 5
+              if ! view="$(gh pr view "${pr_number}" --json state,mergeable,mergeStateStatus,headRefOid 2>&1)"; then
+                printf 'Could not read #%s back: %s\n' "${pr_number}" "$(printf '%s' "${view}" | tail -n1)"
+                view=''
+              elif jq -e '.state != "OPEN" or .mergeable != "UNKNOWN"' >/dev/null 2>&1 <<<"${view}"; then
+                break
+              fi
+            done
+            if ! jq -e . >/dev/null 2>&1 <<<"${view}"; then
+              view='{}'
+            fi
+            state="$(jq -r '.state // "unreadable"' <<<"${view}")"
+            mergeable="$(jq -r '.mergeable // "unknown"' <<<"${view}")"
+            merge_state="$(jq -r '.mergeStateStatus // "unknown"' <<<"${view}")"
+            head="$(jq -r '.headRefOid // ""' <<<"${view}")"
+
+            if [ "${state}" = MERGED ]; then
+              refusal=merged
+              refusal_reason='The pull request is merged.'
+            elif [ "${state}" = OPEN ] && [ "${head}" != "${head_sha}" ]; then
+              refusal=deferred
+              refusal_reason='Its head moved after validation; the run for the new head merges it.'
+            elif [ "${state}" = OPEN ] && { [ "${mergeable}" = CONFLICTING ] || [ "${merge_state}" = DIRTY ]; }; then
+              refusal=deferred
+              refusal_reason='It conflicts with main now; Dependabot rebases it or its refresh rebuilds it on main, and the next run merges it.'
+            elif [ "${state}" = OPEN ] && [ "${mergeable}" = MERGEABLE ]; then
+              refusal=retry
+              refusal_reason=''
+            else
+              refusal=failed
+              refusal_reason="The pull request is ${state} (mergeable ${mergeable}, ${merge_state})."
+            fi
+          }
+
+          record_merge() {
+            if [ "${merge_kind}" = merged ]; then
+              merged=$((merged + 1))
+              detail="$(merge_result_detail "${title}" 'Merged' "${validation_detail}" "${approval_detail}")"
+            else
+              auto_merged=$((auto_merged + 1))
+              detail="$(merge_result_detail "${title}" 'Enabled auto-merge' "${validation_detail}" "${approval_detail}")"
+            fi
+            summary_row "${link}" "${merge_kind}" "${detail}"
+          }
+
           {
             printf '## Dependabot Merge\n\n'
             printf '| Pull Request | Result | Details |\n'
@@ -211,7 +291,9 @@ jobs:
 
           merged=0
           auto_merged=0
+          deferred=0
           skipped=0
+          failed=0
 
           while IFS= read -r pr_number; do
             [ -n "${pr_number}" ] || continue
@@ -227,12 +309,13 @@ jobs:
 
             if [ "${pr_json}" = "null" ]; then
               skipped=$((skipped + 1))
-              printf '| #%s | skipped | Pull request no longer exists. |\n' "${pr_number}" >> "${GITHUB_STEP_SUMMARY}"
+              summary_row "#${pr_number}" skipped "Pull request no longer exists."
               continue
             fi
 
             title="$(jq -r '.title' <<<"${pr_json}")"
             url="$(jq -r '.url' <<<"${pr_json}")"
+            link="[#${pr_number}](${url})"
             author="$(jq -r '.author.login // ""' <<<"${pr_json}")"
             state="$(jq -r '.state' <<<"${pr_json}")"
             draft="$(jq -r '.isDraft' <<<"${pr_json}")"
@@ -245,7 +328,7 @@ jobs:
             if [ "${author}" != "dependabot[bot]" ] && [ "${author}" != "dependabot" ] && [ "${author}" != "app/dependabot" ] && \
               [ "${author}" != "app/github-actions" ] && [ "${author}" != "github-actions" ] && [ "${author}" != "github-actions[bot]" ]; then
               skipped=$((skipped + 1))
-              printf '| [#%s](%s) | skipped | Not an allowed automation pull request. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+              summary_row "${link}" skipped "Not an allowed automation pull request."
               continue
             fi
 
@@ -257,21 +340,21 @@ jobs:
 
             if [ "${mergeable}" = "CONFLICTING" ] || [ "${merge_state_status}" = "DIRTY" ]; then
               skipped=$((skipped + 1))
-              printf '| [#%s](%s) | skipped | Merge conflicts need manual attention. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+              summary_row "${link}" skipped "Merge conflicts need manual attention."
               continue
             fi
 
             validation_detail=''
             if [ -z "${head_sha}" ]; then
               skipped=$((skipped + 1))
-              printf '| [#%s](%s) | skipped | Could not resolve the current PR head SHA. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+              summary_row "${link}" skipped "Could not resolve the current PR head SHA."
               continue
             fi
 
             if [ -n "${TRIGGERING_HEAD_SHA:-}" ]; then
               if [ "${TRIGGERING_HEAD_SHA:-}" != "${head_sha}" ]; then
                 skipped=$((skipped + 1))
-                printf '| [#%s](%s) | skipped | The successful workflow run was for an older PR head revision. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+                summary_row "${link}" skipped "The successful workflow run was for an older PR head revision."
                 continue
               fi
               if [ -n "${TRIGGERING_RUN_URL:-}" ]; then
@@ -284,12 +367,12 @@ jobs:
               # the Dockerfile, so a sweep also wants a green Container Image run.
               if [ -z "$(latest_successful_run_url "Container Image" "${head_sha}")" ]; then
                 skipped=$((skipped + 1))
-                printf '| [#%s](%s) | skipped | No successful Container Image run was found for the current PR head revision. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+                summary_row "${link}" skipped "No successful Container Image run was found for the current PR head revision."
                 continue
               fi
             else
               skipped=$((skipped + 1))
-              printf '| [#%s](%s) | skipped | No successful Build and Validate run was found for the current PR head revision. |\n' "${pr_number}" "${url}" >> "${GITHUB_STEP_SUMMARY}"
+              summary_row "${link}" skipped "No successful Build and Validate run was found for the current PR head revision."
               continue
             fi
 
@@ -324,36 +407,62 @@ jobs:
             esac
             merge_args+=(--delete-branch --match-head-commit "${head_sha}" "${pr_number}")
 
-            if merge_output="$(gh pr merge "${merge_args[@]}" 2>&1)"; then
-              merged=$((merged + 1))
-              detail="$(merge_result_detail "${title}" 'Merged' "${validation_detail}" "${approval_detail}")"
-              printf '| [#%s](%s) | merged | %s |\n' "${pr_number}" "${url}" "$(escape_markdown "${detail}")" >> "${GITHUB_STEP_SUMMARY}"
-            elif grep -Fq 'without workflows permission' <<<"${merge_output}"; then
-              skipped=$((skipped + 1))
+            if merge_once; then
+              record_merge
+              continue
+            fi
+
+            if grep -Fq 'without workflows permission' <<<"${merge_output}"; then
               if [ -n "${AUTOMATION_AUTOMERGE_TOKEN:-}" ]; then
+                failed=$((failed + 1))
                 detail="GitHub rejected the merge because the configured automation auto-merge token does not have enough workflow permissions for this PR."
-              else
-                detail="This PR updates workflow files. Add an \`AUTOMATION_AUTOMERGE_TOKEN\` secret with repository contents, pull requests, and workflows write access to automate this class of PR."
-              fi
-              printf '| [#%s](%s) | skipped | %s |\n' "${pr_number}" "${url}" "$(escape_markdown "${detail}")" >> "${GITHUB_STEP_SUMMARY}"
-            elif grep -Fq "add the \`--auto\` flag" <<<"${merge_output}"; then
-              if auto_merge_output="$(gh pr merge --auto "${merge_args[@]}" 2>&1)"; then
-                auto_merged=$((auto_merged + 1))
-                detail="$(merge_result_detail "${title}" 'Enabled auto-merge' "${validation_detail}" "${approval_detail}")"
-                printf '| [#%s](%s) | auto-merge | %s |\n' "${pr_number}" "${url}" "$(escape_markdown "${detail}")" >> "${GITHUB_STEP_SUMMARY}"
+                summary_row "${link}" failed "${detail}"
               else
                 skipped=$((skipped + 1))
-                detail="$(printf '%s' "${auto_merge_output}" | tail -n1)"
-                printf '| [#%s](%s) | skipped | %s |\n' "${pr_number}" "${url}" "$(escape_markdown "${detail}")" >> "${GITHUB_STEP_SUMMARY}"
+                detail="This PR updates workflow files. Add an \`AUTOMATION_AUTOMERGE_TOKEN\` secret with repository contents, pull requests, and workflows write access to automate this class of PR."
+                summary_row "${link}" skipped "${detail}"
               fi
-            else
-              skipped=$((skipped + 1))
-              detail="$(printf '%s' "${merge_output}" | tail -n1)"
-              printf '| [#%s](%s) | skipped | %s |\n' "${pr_number}" "${url}" "$(escape_markdown "${detail}")" >> "${GITHUB_STEP_SUMMARY}"
+              continue
             fi
+
+            classify_refusal
+            if [ "${refusal}" = retry ]; then
+              if merge_once; then
+                record_merge
+                continue
+              fi
+              classify_refusal
+              if [ "${refusal}" = retry ]; then
+                refusal=failed
+                refusal_reason='GitHub refused it twice while it was open and mergeable at the validated head.'
+              fi
+            fi
+
+            said="GitHub said: $(printf '%s' "${merge_output}" | tail -n1)"
+            case "${refusal}" in
+              merged)
+                merged=$((merged + 1))
+                summary_row "${link}" merged "${refusal_reason} ${said}"
+                ;;
+              deferred)
+                deferred=$((deferred + 1))
+                summary_row "${link}" deferred "${refusal_reason} ${said}"
+                ;;
+              *)
+                failed=$((failed + 1))
+                summary_row "${link}" failed "${refusal_reason} ${said}"
+                ;;
+            esac
           done <<< "${CANDIDATE_PRS}"
 
-          printf '\nMerged: %s\n\nAuto-merge enabled: %s\n\nSkipped: %s\n' "${merged}" "${auto_merged}" "${skipped}" >> "${GITHUB_STEP_SUMMARY}"
+          printf '\nMerged: %s\n\nAuto-merge enabled: %s\n\nDeferred: %s\n\nSkipped: %s\n\nFailed: %s\n' \
+            "${merged}" "${auto_merged}" "${deferred}" "${skipped}" "${failed}" >> "${GITHUB_STEP_SUMMARY}"
+          printf 'Merged %s, auto-merge enabled %s, deferred %s, skipped %s, failed %s.\n' \
+            "${merged}" "${auto_merged}" "${deferred}" "${skipped}" "${failed}"
+
+          if [ "${failed}" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Report when no candidate pull requests were found
         if: steps.candidates.outputs.count == '0'
