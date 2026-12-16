@@ -64,6 +64,16 @@ jobs:
       name: apt-repository
 
     steps:
+      # Only the Environment holds RELEASE_ENV_PROBE, so an empty one means its secrets aren't arriving.
+      - name: Check the apt-repository Environment's secrets arrive
+        env:
+          RELEASE_ENV_PROBE: ${{ secrets.RELEASE_ENV_PROBE }}
+        run: |
+          if [ -z "${RELEASE_ENV_PROBE}" ]; then
+            echo "::error::RELEASE_ENV_PROBE is empty: this job gets no secrets from the apt-repository Environment"
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
