@@ -397,8 +397,9 @@ automation.
   automated merges stop releasing, check the secret is still shared with this
   repository.
 - Release automation pushes the `debian/changelog` commit and the stable tag,
-  and `Promote Release Candidate` the stable tag, with the
-  `RELEASE_AUTOMATION_TOKEN` organisation secret. Both fail without it, because
+  and `Promote Release Candidate` the stable tag, with
+  `RELEASE_AUTOMATION_TOKEN`, which the `release` environment holds and only
+  `main` and `v*` tags can use. Both fail without it, because
   a commit or tag pushed with `GITHUB_TOKEN` starts no workflows. The candidate
   tag can fall back to `GITHUB_TOKEN`, since Automated Release Candidate
   dispatches the candidate's Release Assets and Container Image runs itself,

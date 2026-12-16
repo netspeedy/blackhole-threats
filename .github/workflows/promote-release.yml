@@ -20,8 +20,22 @@ jobs:
   promote:
     name: Promote RC to Stable
     runs-on: ubuntu-latest
+    # The release Environment holds the release token, and only main and v* tags may use it.
+    environment:
+      name: release
+      deployment: false
 
     steps:
+      # Only the Environment holds RELEASE_ENV_PROBE, so an empty one means its secrets aren't arriving.
+      - name: Check the release Environment's secrets arrive
+        env:
+          RELEASE_ENV_PROBE: ${{ secrets.RELEASE_ENV_PROBE }}
+        run: |
+          if [ -z "${RELEASE_ENV_PROBE}" ]; then
+            echo "::error::RELEASE_ENV_PROBE is empty: this job gets no secrets from the release Environment"
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
