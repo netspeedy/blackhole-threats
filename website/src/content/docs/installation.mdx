@@ -53,6 +53,17 @@ sudo apt install blackhole-threats`} />
 The repository lives at the root of this site, beside the docs. It has a `deb-src` index too, so
 `apt source blackhole-threats` fetches the Debian source package.
 
+### The new signing key
+
+The repository is now signed with `4C2B 3B18 A18D 5438 9A85 3DD8 D071 12ED B15B FA58`. Until
+31 March 2027 it carries a second signature from the old key, `C578 26C0 5CD8 943F 7E33 46A8
+9DEB A2D2 B18C 8A1D`, so a host set up before the change keeps updating. After that date
+`apt update` fails on a host whose keyring holds only the old key. If you added the repository
+before the change, fetch the keyring again before then:
+
+<Code lang="bash" code={`curl -fsSL ${links.aptKey} \\
+  | sudo tee /etc/apt/keyrings/blackhole-threats-archive-keyring.gpg >/dev/null`} />
+
 The package puts the binary in `/usr/sbin`, the example config in `/etc/blackhole-threats.yaml`
 and a systemd unit in place, and starts the service. [Debian package](/blackhole-threats/guides/debian/)
 covers what to do next, and [Files and paths](/blackhole-threats/reference/files/) lists
