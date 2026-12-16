@@ -343,6 +343,15 @@ automation.
   changes are security-sensitive.
 - Pull requests should validate code and packaging, but should not gain access
   to signing or publish credentials.
+- Docker Hub refuses GitHub's runners often enough to break CI, so every job
+  that pulls from it (the `debian:trixie` package builds, and the image builds
+  with their QEMU and BuildKit images) first runs "Use the Docker Hub mirror".
+  The step points dockerd at `DOCKER_HUB_MIRROR` (mirror.gcr.io, in the
+  workflow's `env`) and logs out of Docker Hub, and setup-buildx takes its
+  `buildkitd-config` output so the image builds use the mirror too. Anything
+  the mirror can't serve still comes from Docker Hub, and an empty
+  `DOCKER_HUB_MIRROR` turns the step off. Copy the step unchanged into any new
+  job that pulls from Docker Hub, ahead of QEMU and Buildx.
 - Do not broaden workflow `permissions:` unless there is a clear operational
   need and the change is documented.
 - Keep write permissions scoped to the specific publish jobs that need them.
