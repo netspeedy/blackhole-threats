@@ -65,7 +65,6 @@ jobs:
       name: apt-repository
     env:
       APT_KEY_FINGERPRINT: 4C2B3B18A18D54389A853DD8D07112EDB15BFA58
-      APT_OLD_KEY_FINGERPRINT: C57826C05CD8943F7E3346A89DEBA2D2B18C8A1D
 
     steps:
       # Only the Environment holds RELEASE_ENV_PROBE, so an empty one means its secrets aren't arriving.
@@ -145,77 +144,49 @@ jobs:
               chown -R "${HOST_UID}:${HOST_GID}" /src/site
             '
 
-      # Until 31 March 2027 the old key signs too, so machines that only trust it keep updating.
-      - name: Import archive signing keys
+      - name: Import archive signing key
         id: signing
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
-          if [ -z "${APT_SIGNING_KEY}" ] || [ -z "${APT_GPG_PRIVATE_KEY}" ]; then
-            echo "::error::APT_SIGNING_KEY and APT_GPG_PRIVATE_KEY must both be set while the repository is signed with both keys"
+          if [ -z "${APT_SIGNING_KEY}" ]; then
+            echo "::error::APT_SIGNING_KEY is empty, so the APT repository can't be signed"
             exit 1
           fi
           export GNUPGHOME="${RUNNER_TEMP}/gnupg"
           mkdir -p "${GNUPGHOME}"
           chmod 700 "${GNUPGHOME}"
           printf '%s' "${APT_SIGNING_KEY}" | gpg --batch --import
-          printf '%s' "${APT_GPG_PRIVATE_KEY}" | gpg --batch --import
-          for fingerprint in "${APT_KEY_FINGERPRINT}" "${APT_OLD_KEY_FINGERPRINT}"; do
-            if ! gpg --batch --list-secret-keys "${fingerprint}" >/dev/null; then
-              echo "::error::The signing secrets don't hold the key ${fingerprint}"
-              exit 1
-            fi
-          done
+          if ! gpg --batch --list-secret-keys "${APT_KEY_FINGERPRINT}" >/dev/null; then
+            echo "::error::APT_SIGNING_KEY isn't the key ${APT_KEY_FINGERPRINT}"
+            exit 1
+          fi
           {
             echo "gnupg_home=${GNUPGHOME}"
             echo "pretty_fingerprint=$(printf '%s' "${APT_KEY_FINGERPRINT}" | sed 's/.\{4\}/& /g; s/ $//')"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Export archive public keys
+      - name: Export archive public key
         env:
           GNUPGHOME: ${{ steps.signing.outputs.gnupg_home }}
         run: |
-          gpg --batch --yes --armor --export "${APT_KEY_FINGERPRINT}" "${APT_OLD_KEY_FINGERPRINT}" > site/blackhole-threats-archive-keyring.asc
-          gpg --batch --yes --export "${APT_KEY_FINGERPRINT}" "${APT_OLD_KEY_FINGERPRINT}" > site/blackhole-threats-archive-keyring.gpg
+          gpg --batch --yes --armor --export "${APT_KEY_FINGERPRINT}" > site/blackhole-threats-archive-keyring.asc
+          gpg --batch --yes --export "${APT_KEY_FINGERPRINT}" > site/blackhole-threats-archive-keyring.gpg
           printf '%s\n' "${{ steps.signing.outputs.pretty_fingerprint }}" > site/blackhole-threats-archive-keyring.fingerprint.txt
 
       - name: Sign repository metadata
         env:
           GNUPGHOME: ${{ steps.signing.outputs.gnupg_home }}
-          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
         run: |
-          passphrase_args=()
-          if [ -n "${APT_GPG_PASSPHRASE}" ]; then
-            passphrase_args=(--pinentry-mode loopback --passphrase "${APT_GPG_PASSPHRASE}")
-          fi
-          signers=(--local-user "${APT_KEY_FINGERPRINT}" --local-user "${APT_OLD_KEY_FINGERPRINT}")
           dist="site/dists/stable"
-          gpg --batch --yes "${passphrase_args[@]}" "${signers[@]}" \
+          gpg --batch --yes --local-user "${APT_KEY_FINGERPRINT}" \
             --armor --detach-sign \
             --output "${dist}/Release.gpg" \
             "${dist}/Release"
-          gpg --batch --yes "${passphrase_args[@]}" "${signers[@]}" \
+          gpg --batch --yes --local-user "${APT_KEY_FINGERPRINT}" \
             --clearsign \
             --output "${dist}/InRelease" \
             "${dist}/Release"
-
-          # gpgv exits non-zero when any signature's key is missing, so look for each key's own
-          # VALIDSIG. Its last field is the primary key, because the old key signs with a subkey.
-          signed_by() {
-            local fingerprint="$1" status
-            shift
-            status="$(gpgv --status-fd 1 --keyring "${RUNNER_TEMP}/one-key.gpg" "$@" 2>/dev/null || true)"
-            awk -v fpr="${fingerprint}" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $NF == fpr { found = 1 } END { exit !found }' <<<"${status}"
-          }
-          for fingerprint in "${APT_KEY_FINGERPRINT}" "${APT_OLD_KEY_FINGERPRINT}"; do
-            gpg --batch --yes --export "${fingerprint}" > "${RUNNER_TEMP}/one-key.gpg"
-            if ! signed_by "${fingerprint}" "${dist}/InRelease" ||
-              ! signed_by "${fingerprint}" "${dist}/Release.gpg" "${dist}/Release"; then
-              echo "::error::The repository's signatures don't verify with ${fingerprint} on its own"
-              exit 1
-            fi
-          done
 
       - name: Smoke test signed repository with APT
         run: |
