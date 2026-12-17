@@ -205,6 +205,20 @@ automation.
   stable publish workflows (release assets, container image, APT repository).
   A release-bearing change a person merged waits at the candidate until
   someone runs `Promote Release Candidate`, so keep `main` releasable.
+- `scripts/automated-only.sh` counts a commit as a bot's only when GitHub
+  signed it as well as named it: the author email is one it lists, GitHub's
+  commits API reports the commit verified, and GitHub's `web-flow` committed
+  it, as on a squash merge. Anyone who can push can type a bot's email into a
+  commit, so the email alone proves nothing. The script asks GitHub through
+  `gh`, so its step needs `GH_TOKEN`, and a commit it gets no answer about
+  counts as a person's. It's byte-identical to the copies in the other
+  netspeedy release repositories; change them together.
+- The release workflow's Debian changelog commit goes to `main` through
+  GitHub's `createCommitOnBranch` (`scripts/github-commit.sh`), so GitHub
+  signs it; don't `git push` a commit to `main` from a workflow.
+- Pull requests are squash-merged only. Merge commits and rebase merges are
+  off in the repository settings, because both keep each commit's own author,
+  which would let a commit naming Dependabot reach `main`.
 - `Promote Release Candidate` takes the candidate's tag (`prerelease_tag`,
   such as `v1.2.3-rc.2`), tags the same commit stable and waits for the stable
   publish workflows. It also finishes an automatic promotion that failed
@@ -337,7 +351,8 @@ automation.
 
 - Workflows that commit or tag do so as `netspeedybot`
   (`45371234+netspeedybot@users.noreply.github.com`), never as
-  `github-actions[bot]`. `automated-only.sh` trusts that email, so nobody
+  `github-actions[bot]`; only the squash of a PR `GITHUB_TOKEN` opened lands as
+  `github-actions[bot]`. `automated-only.sh` trusts both emails, so nobody
   commits or opens pull requests as netspeedybot by hand.
 - Treat this as a public repository. Favor least privilege and assume workflow
   changes are security-sensitive.
@@ -376,9 +391,8 @@ automation.
 - Dependabot auto-merge should only act after `Build and Validate` succeeds for
   the PR head revision, and it should preserve the Dependabot pull request
   title as the squash commit subject so existing `deps:` / `container:` release
-  automation still works after merge. The pin refresh is rebase-merged instead:
-  its one commit is authored as `netspeedybot` with the PR title as its subject,
-  and a squash would replace that author with `github-actions[bot]`.
+  automation still works after merge. The pin refresh is squashed too, and
+  lands as `github-actions[bot]`'s because `GITHUB_TOKEN` opens it.
 - Dependabot version-update automation intentionally does not semver-filter PRs:
   patch, minor, and major updates are all eligible to merge after successful
   validation, and the repo keeps enough Dependabot PR capacity that a failing
@@ -394,8 +408,7 @@ automation.
   have passed. Dispatch Dependabot Merge to sweep sooner. When GitHub can't
   merge yet, the workflow enables auto-merge instead. It only takes open,
   non-draft pull requests by `dependabot[bot]` or `github-actions[bot]`, and
-  needs branch protection to allow squash merges, and rebase merges for the
-  pin refresh.
+  squash-merges them.
 - The pin refresh is titled `container:`, because everything it changes ships
   in the image, and the site's npm updates are titled `chore:`, because the
   site isn't in the package.
@@ -489,9 +502,8 @@ automation.
   rationale, release impact, and validation directly.
 - If you choose a subject prefix, prefer clear conventional-style prefixes.
   Existing repo automation already uses `chore`, `ci`, `deps`, and `container`.
-- If distinct changes should remain separate in `main`, prefer separate PRs or
-  another merge approach that preserves commit boundaries rather than relying on
-  a squash merge to keep them separate.
+- If distinct changes should remain separate in `main`, use separate PRs;
+  squash is the only merge method.
 - Treat `main` as release-candidate-ready: after `Build and Validate` passes
   for a push to `main`, the release workflow can automatically create the next
   `v*-rc.*` tag from merged commit history and run the prerelease publish path.
