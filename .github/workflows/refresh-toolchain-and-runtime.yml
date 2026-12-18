@@ -40,35 +40,30 @@ jobs:
           sed -i "s/^ARG GO_VERSION=.*/ARG GO_VERSION=${latest_minor}/" Dockerfile
 
       # The refresh only changes Dockerfile pins, so it always changes the published image. It's
-      # titled container:, like Dependabot's image updates, so it cuts a release.
+      # titled container:, like Dependabot's image updates, so it cuts a release. GitHub makes the
+      # commit, so the merge sweep's check counts it as a bot's.
       - name: Create pull request
         id: create-pr
-        uses: peter-evans/create-pull-request@v8
-        with:
-          add-paths: |
-            Dockerfile
-          branch: automation/refresh-build-and-runtime-pins
-          author: netspeedybot <45371234+netspeedybot@users.noreply.github.com>
-          committer: netspeedybot <45371234+netspeedybot@users.noreply.github.com>
-          commit-message: "container: refresh build and runtime pins"
-          title: "container: refresh build and runtime pins"
-          body: |
-            Refreshes the pinned Docker Go build image version in `Dockerfile`.
-          delete-branch: true
-          labels: |
-            dependencies
-            docker
+        env:
+          BRANCH_TOKEN: ${{ github.token }}
+          PR_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BODY: Refreshes the pinned Docker Go build image version in `Dockerfile`.
+        run: |
+          printf '%s\n' "${BODY}" >"${RUNNER_TEMP}/pull-request.md"
+          bash scripts/open-automation-pr.sh automation/refresh-build-and-runtime-pins \
+            "container: refresh build and runtime pins" "${RUNNER_TEMP}/pull-request.md" dependencies,docker Dockerfile
 
       # A pull request opened with GITHUB_TOKEN doesn't run its pull_request workflows, so both
       # validations are dispatched on the branch. Without a release_ref, Container Image only
       # builds and smoke tests the image. The daily Dependabot Merge sweep merges the pull
       # request once both have passed.
       - name: Trigger pull request validation
-        if: steps.create-pr.outputs.pull-request-number != ''
+        if: steps.create-pr.outputs.pull-request-number != '' && steps.create-pr.outputs.pull-request-operation != 'closed'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_BRANCH: ${{ steps.create-pr.outputs.pull-request-branch }}
+          PR_BRANCH: automation/refresh-build-and-runtime-pins
         run: |
           set -euo pipefail
           gh workflow run build-and-validate.yml --ref "${PR_BRANCH}"
