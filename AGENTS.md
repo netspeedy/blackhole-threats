@@ -391,8 +391,15 @@ automation.
 - Dependabot auto-merge should only act after `Build and Validate` succeeds for
   the PR head revision, and it should preserve the Dependabot pull request
   title as the squash commit subject so existing `deps:` / `container:` release
-  automation still works after merge. The pin refresh is squashed too, and
-  lands as `github-actions[bot]`'s because `GITHUB_TOKEN` opens it.
+  automation still works after merge. Before it merges one, it runs
+  `automated-only.sh --commit` on every commit the branch adds over `main`
+  (`scripts/automated-pr.sh`), because a squash makes a person's commit on that
+  branch the bot's; if any fails, the pull request is left for a person and the
+  run's summary names the commit and why. The pin refresh is squashed too, and
+  lands as `github-actions[bot]`'s because `GITHUB_TOKEN` opens it. Its commit
+  is made through `github-commit.sh` (`scripts/open-automation-pr.sh`) with
+  `GITHUB_TOKEN`, so GitHub signs it as `github-actions[bot]`'s and the check
+  passes it.
 - Dependabot version-update automation intentionally does not semver-filter PRs:
   patch, minor, and major updates are all eligible to merge after successful
   validation, and the repo keeps enough Dependabot PR capacity that a failing
