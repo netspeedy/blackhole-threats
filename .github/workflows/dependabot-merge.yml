@@ -28,6 +28,7 @@ permissions:
   actions: read
   checks: read
   contents: write
+  issues: write
   pull-requests: write
   statuses: read
 
@@ -408,7 +409,16 @@ jobs:
             fi
 
             # A squash makes a person's commit on the branch the bot's.
-            if ! verdict="$(bash scripts/automated-pr.sh "${DEFAULT_BRANCH}" "${head_sha}")"; then
+            check=0
+            verdict="$(bash scripts/automated-pr.sh "${DEFAULT_BRANCH}" "${head_sha}" 2>&1)" || check=$?
+            if [ "${check}" -gt 1 ]; then
+              failed=$((failed + 1))
+              printf '#%s: %s\n' "${pr_number}" "${verdict}" >> "${RUNNER_TEMP}/automated-pr-errors"
+              summary_row "${link}" failed "Couldn't check its commits, so it wasn't merged: ${verdict}"
+              continue
+            fi
+            printf '#%s\n' "${pr_number}" >> "${RUNNER_TEMP}/automated-pr-checked"
+            if [ "${check}" -eq 1 ]; then
               skipped=$((skipped + 1))
               summary_row "${link}" skipped "Left for a person to review and merge: ${verdict}"
               continue
@@ -495,3 +505,12 @@ jobs:
         if: steps.candidates.outputs.count == '0'
         run: |
           printf '## Dependabot Merge\n\nNo open automation pull requests matched this run.\n' >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Report pull requests whose commits couldn't be checked
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          bash scripts/automated-pr-issue.sh "${RUNNER_TEMP}/automated-pr-checked" \
+            "${RUNNER_TEMP}/automated-pr-errors"

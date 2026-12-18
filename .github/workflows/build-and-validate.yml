@@ -99,6 +99,7 @@ jobs:
       - name: Check shell scripts
         run: |
           bash -n scripts/automated-pr.sh
+          bash -n scripts/automated-pr-issue.sh
           bash -n scripts/build-apt-repository.sh
           bash -n scripts/docs-archive-commit.sh
           bash -n scripts/download-docs-archives.sh
