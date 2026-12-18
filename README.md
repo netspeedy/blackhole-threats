@@ -61,6 +61,10 @@ sudo apt update
 sudo apt install blackhole-threats
 ```
 
+The repository has a new signing key, and the old one also signs it until 31 March
+2027. If you added the repository before the change, fetch the keyring again with
+the first `curl` command above before then, or `apt update` stops working.
+
 The package enables the service and starts it with the example config. Once your
 own config is in `/etc/blackhole-threats.yaml`, check it and restart:
 

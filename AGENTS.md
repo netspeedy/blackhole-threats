@@ -413,6 +413,22 @@ automation.
 - Keep the APT signing material in the protected `apt-repository` GitHub Actions
   environment. Do not move archive-signing secrets to broad repository-level
   secrets.
+- The APT signing key is `APT_SIGNING_KEY` in `apt-repository`,
+  `4C2B3B18A18D54389A853DD8D07112EDB15BFA58`. Publish Signed Debian Repository
+  pins it by fingerprint and won't sign without it. Its master copy is in
+  netspeedy/ansible's Ansible Vault, which sets the Environment secret.
+- Until 31 March 2027 Publish Signed Debian Repository also signs `Release` and
+  `InRelease` with the old key, `C57826C05CD8943F7E3346A89DEBA2D2B18C8A1D`,
+  from `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` in the same Environment,
+  publishes both keys in the keyring, and checks each signature verifies on its
+  own. The old key signs with its subkey, so that check matches the primary
+  fingerprint, the last field of gpgv's `VALIDSIG`. The repository is only
+  re-signed when that workflow runs, so a change to its signing reaches users
+  with the next stable release or a dispatch from `main` with the current stable
+  tag as `release_ref`. After 31 March 2027, merge the `ci/drop-old-apt-key`
+  branch's pull request, dispatch the workflow the same way, and delete
+  `APT_GPG_PRIVATE_KEY`, `APT_GPG_PASSPHRASE` and `APT_GPG_KEY_ID` from
+  `apt-repository`.
 - Dependabot pull requests merge as soon as Build and Validate passes on their
   head. Refresh Build and Runtime Pins opens its pull request with
   `GITHUB_TOKEN`, so its `pull_request` workflows don't start; it dispatches
