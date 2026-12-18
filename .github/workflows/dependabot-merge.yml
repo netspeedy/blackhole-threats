@@ -207,10 +207,12 @@ jobs:
             printf '%s' "$1" | sed 's/|/\\|/g'
           }
 
+          # A failed row goes in the issue the last step keeps (automated-pr-issue.sh).
           summary_row() {
             printf '| %s | %s | %s |\n' "$1" "$2" "$(escape_markdown "$3")" >> "${GITHUB_STEP_SUMMARY}"
             if [ "$2" = failed ]; then
               printf '::error::#%s failed: %s\n' "${pr_number}" "$(printf '%s' "$3" | sed 's/%/%25/g')"
+              printf '#%s: %s\n' "${pr_number}" "$3" >> "${RUNNER_TEMP}/merge-sweep-problems"
             else
               printf '#%s %s: %s\n' "${pr_number}" "$2" "$3"
             fi
@@ -413,11 +415,10 @@ jobs:
             verdict="$(bash scripts/automated-pr.sh "${DEFAULT_BRANCH}" "${head_sha}" 2>&1)" || check=$?
             if [ "${check}" -gt 1 ]; then
               failed=$((failed + 1))
-              printf '#%s: %s\n' "${pr_number}" "${verdict}" >> "${RUNNER_TEMP}/automated-pr-errors"
               summary_row "${link}" failed "Couldn't check its commits, so it wasn't merged: ${verdict}"
               continue
             fi
-            printf '#%s\n' "${pr_number}" >> "${RUNNER_TEMP}/automated-pr-checked"
+            printf '#%s\n' "${pr_number}" >> "${RUNNER_TEMP}/merge-sweep-clean"
             if [ "${check}" -eq 1 ]; then
               skipped=$((skipped + 1))
               summary_row "${link}" skipped "Left for a person to review and merge: ${verdict}"
@@ -426,10 +427,16 @@ jobs:
 
             approval_detail=''
             if [ "${review_decision}" != "APPROVED" ]; then
-              if gh pr review "${pr_number}" --approve --body "Approved automatically after successful validation."; then
+              if approval_output="$(gh pr review "${pr_number}" --approve --body "Approved automatically after successful validation." 2>&1)"; then
                 approval_detail=' Review approval was added automatically before merge.'
               else
                 approval_detail=' Review approval was not added, so the merge relied on the repository rules already being satisfied.'
+                # A repository that doesn't let GITHUB_TOKEN approve pull requests is set up that way.
+                if ! grep -Fq 'GitHub Actions is not permitted to approve pull requests' <<<"${approval_output}"; then
+                  printf '::warning::Could not approve #%s: %s\n' "${pr_number}" "$(tail -n1 <<<"${approval_output}")"
+                  printf "#%s: Couldn't approve it before merging: %s\n" "${pr_number}" "$(tail -n1 <<<"${approval_output}")" \
+                    >> "${RUNNER_TEMP}/merge-sweep-problems"
+                fi
               fi
             else
               approval_detail=' Review approval was already present before merge.'
@@ -455,9 +462,9 @@ jobs:
                 detail="GitHub rejected the merge because the configured automation auto-merge token does not have enough workflow permissions for this PR."
                 summary_row "${link}" failed "${detail}"
               else
-                skipped=$((skipped + 1))
+                failed=$((failed + 1))
                 detail="This PR updates workflow files. Add an \`AUTOMATION_AUTOMERGE_TOKEN\` secret with repository contents, pull requests, and workflows write access to automate this class of PR."
-                summary_row "${link}" skipped "${detail}"
+                summary_row "${link}" failed "${detail}"
               fi
               continue
             fi
@@ -506,11 +513,12 @@ jobs:
         run: |
           printf '## Dependabot Merge\n\nNo open automation pull requests matched this run.\n' >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Report pull requests whose commits couldn't be checked
-        if: always()
+      - name: Report what needs attention
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          JOB_STATUS: ${{ job.status }}
         run: |
-          bash scripts/automated-pr-issue.sh "${RUNNER_TEMP}/automated-pr-checked" \
-            "${RUNNER_TEMP}/automated-pr-errors"
+          bash scripts/automated-pr-issue.sh "${RUNNER_TEMP}/merge-sweep-clean" \
+            "${RUNNER_TEMP}/merge-sweep-problems"
