@@ -98,11 +98,13 @@ jobs:
 
       - name: Check shell scripts
         run: |
+          bash -n scripts/automated-pr.sh
           bash -n scripts/build-apt-repository.sh
           bash -n scripts/docs-archive-commit.sh
           bash -n scripts/download-docs-archives.sh
           bash -n scripts/generate-release-notes.sh
           bash -n scripts/next-release.sh
+          bash -n scripts/open-automation-pr.sh
           bash -n scripts/prepare-debian-changelog.sh
           bash -n scripts/update-debian-changelog.sh
           sh -n packaging/container/rootfs/usr/local/bin/blackhole-threats-entrypoint
