@@ -226,7 +226,8 @@ automation.
 - To replay a publish for an existing tag, dispatch Release Assets, Container
   Image or Publish Signed Debian Repository from `main` with
   `release_ref=<tag>`. Don't re-run the tag's old run: it runs the workflow as
-  it was at that tag.
+  it was at that tag. A replayed APT publish names its tag in the run's title,
+  which is how Deploy Pages Site finds the release it published.
 - A stable release is healthy only when Release Assets, Container Image and
   Publish Signed Debian Repository have all succeeded for the same tag and the
   APT repository matches the release assets. When the APT repository didn't

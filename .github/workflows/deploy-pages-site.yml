@@ -69,10 +69,15 @@ jobs:
             --workflow publish-apt-repository.yml \
             --status success \
             --limit 1 \
-            --json databaseId,headBranch,headSha,createdAt)"
+            --json databaseId,headBranch,displayTitle)"
 
           run_id="$(printf '%s' "${run_json}" | jq -r '.[0].databaseId // empty')"
           stable_tag="$(printf '%s' "${run_json}" | jq -r '.[0].headBranch // empty')"
+          # A replay dispatched from main publishes the tag its title ends with.
+          title_tag="$(printf '%s' "${run_json}" | jq -r '.[0].displayTitle // empty' | awk '{print $NF}')"
+          if [[ "${title_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            stable_tag="${title_tag}"
+          fi
           test -n "${run_id}"
           test -n "${stable_tag}"
           if ! [[ "${stable_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

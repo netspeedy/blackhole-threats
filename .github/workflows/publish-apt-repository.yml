@@ -1,4 +1,5 @@
 name: Publish Signed Debian Repository
+run-name: Publish Signed Debian Repository ${{ github.event_name == 'workflow_dispatch' && inputs.release_ref || github.ref_name }}
 
 on:
   push:
