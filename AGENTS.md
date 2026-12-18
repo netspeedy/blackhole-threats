@@ -412,10 +412,9 @@ automation.
   `GITHUB_TOKEN`, so its `pull_request` workflows don't start; it dispatches
   Build and Validate and a validation-only Container Image run on its branch
   instead, and the daily 05:00 UTC Dependabot Merge sweep merges it once both
-  have passed. Dispatch Dependabot Merge to sweep sooner. When GitHub can't
-  merge yet, the workflow enables auto-merge instead. It only takes open,
+  have passed. Dispatch Dependabot Merge to sweep sooner. It only takes open,
   non-draft pull requests by `dependabot[bot]` or `github-actions[bot]`, and
-  squash-merges them.
+  squash-merges them; it never turns on GitHub's auto-merge.
 - The pin refresh is titled `container:`, because everything it changes ships
   in the image, and the site's npm updates are titled `chore:`, because the
   site isn't in the package.
