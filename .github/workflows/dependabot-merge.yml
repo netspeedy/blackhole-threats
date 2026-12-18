@@ -259,23 +259,13 @@ jobs:
             printf ' Verified against successful Build and Validate run %s.' "${validation_url}"
           }
 
-          # Sets merge_kind on success. On a refusal, logs what GitHub said and keeps the
-          # last answer in merge_output.
+          # On a refusal, logs what GitHub said and keeps its answer in merge_output.
           merge_once() {
             local output
             if output="$(gh pr merge "${merge_args[@]}" 2>&1)"; then
-              merge_kind=merged
               return 0
             fi
             printf 'GitHub refused to merge #%s:\n%s\n' "${pr_number}" "$(printf '%s\n' "${output}" | sed 's/^/  /')"
-            if grep -Fq "add the \`--auto\` flag" <<<"${output}"; then
-              if output="$(gh pr merge --auto "${merge_args[@]}" 2>&1)"; then
-                merge_kind=auto-merge
-                return 0
-              fi
-              printf 'GitHub refused auto-merge for #%s:\n%s\n' \
-                "${pr_number}" "$(printf '%s\n' "${output}" | sed 's/^/  /')"
-            fi
             merge_output="${output}"
             return 1
           }
@@ -320,14 +310,9 @@ jobs:
           }
 
           record_merge() {
-            if [ "${merge_kind}" = merged ]; then
-              merged=$((merged + 1))
-              detail="$(merge_result_detail "${title}" 'Merged' "${validation_detail}" "${approval_detail}")"
-            else
-              auto_merged=$((auto_merged + 1))
-              detail="$(merge_result_detail "${title}" 'Enabled auto-merge' "${validation_detail}" "${approval_detail}")"
-            fi
-            summary_row "${link}" "${merge_kind}" "${detail}"
+            merged=$((merged + 1))
+            detail="$(merge_result_detail "${title}" 'Merged' "${validation_detail}" "${approval_detail}")"
+            summary_row "${link}" merged "${detail}"
           }
 
           {
@@ -337,7 +322,6 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
           merged=0
-          auto_merged=0
           deferred=0
           skipped=0
           failed=0
@@ -498,10 +482,10 @@ jobs:
             esac
           done <<< "${CANDIDATE_PRS}"
 
-          printf '\nMerged: %s\n\nAuto-merge enabled: %s\n\nDeferred: %s\n\nSkipped: %s\n\nFailed: %s\n' \
-            "${merged}" "${auto_merged}" "${deferred}" "${skipped}" "${failed}" >> "${GITHUB_STEP_SUMMARY}"
-          printf 'Merged %s, auto-merge enabled %s, deferred %s, skipped %s, failed %s.\n' \
-            "${merged}" "${auto_merged}" "${deferred}" "${skipped}" "${failed}"
+          printf '\nMerged: %s\n\nDeferred: %s\n\nSkipped: %s\n\nFailed: %s\n' \
+            "${merged}" "${deferred}" "${skipped}" "${failed}" >> "${GITHUB_STEP_SUMMARY}"
+          printf 'Merged %s, deferred %s, skipped %s, failed %s.\n' \
+            "${merged}" "${deferred}" "${skipped}" "${failed}"
 
           if [ "${failed}" -ne 0 ]; then
             exit 1
