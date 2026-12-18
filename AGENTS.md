@@ -400,10 +400,12 @@ automation.
   is made through `github-commit.sh` (`scripts/open-automation-pr.sh`) with
   `GITHUB_TOKEN`, so GitHub signs it as `github-actions[bot]`'s and the check
   passes it.
-  If the check can't run (GitHub doesn't list or serve the commits, or gives no
-  verdict on one), the run fails and its last step opens the issue "The merge
-  sweep couldn't check bot PRs" (`scripts/automated-pr-issue.sh`), which closes
-  itself once every pull request it names has been checked or closed.
+  Anything else that needs a person (a check that can't run because GitHub
+  doesn't list or serve the commits or gives no verdict on one, a merge or
+  approval GitHub refuses, or a run that fails) goes in the issue "The merge
+  sweep needs attention", which the run's last step opens or adds to
+  (`scripts/automated-pr-issue.sh`) and which closes itself once every pull
+  request it names has merged, been closed or gone through a run cleanly.
 - Dependabot version-update automation intentionally does not semver-filter PRs:
   patch, minor, and major updates are all eligible to merge after successful
   validation, and the repo keeps enough Dependabot PR capacity that a failing
