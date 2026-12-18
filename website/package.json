@@ -21,7 +21,7 @@
     "astro": "7.5.1"
   },
   "devDependencies": {
-    "puppeteer": "26.1.0"
+    "puppeteer": "26.2.0"
   },
   "overrides": {
     "svgo": {
