@@ -252,6 +252,17 @@ jobs:
               --jq 'map(select((.event == "pull_request" or .event == "workflow_dispatch") and .headSha == "'"${head_sha}"'" and .conclusion == "success")) | first | .url // empty'
           }
 
+          # "<what happened> <url>" when a head's newest run of a workflow didn't pass and none passed or is still going.
+          failed_run() {
+            gh api "repos/${GH_REPO}/actions/runs?head_sha=$2&per_page=100" --jq '
+              [.workflow_runs[] | select(.name == "'"$1"'" and (.event == "pull_request" or .event == "workflow_dispatch"))]
+              | select(length > 0 and all(.[]; .status == "completed" and .conclusion != "success"))
+              | max_by(.id)
+              | ({failure: "failed", timed_out: "timed out", startup_failure: "failed to start",
+                  action_required: "is waiting for approval", cancelled: "was cancelled"}[.conclusion] // empty)
+                + " " + .html_url'
+          }
+
           build_validate_detail_for_head() {
             local head_sha="$1"
             validation_url="$(latest_successful_run_url "Build and Validate" "${head_sha}")"
@@ -400,11 +411,23 @@ jobs:
               # Build and Validate doesn't build the image, and the pin refresh only changes
               # the Dockerfile, so a sweep also wants a green Container Image run.
               if [ -z "$(latest_successful_run_url "Container Image" "${head_sha}")" ]; then
+                failure="$(failed_run "Container Image" "${head_sha}")"
+                if [ -n "${failure}" ]; then
+                  failed=$((failed + 1))
+                  summary_row "${link}" failed "Container Image ${failure% *} on its current head ${head_sha:0:7}, so it isn't merged: ${failure##* }"
+                  continue
+                fi
                 skipped=$((skipped + 1))
                 summary_row "${link}" skipped "No successful Container Image run was found for the current PR head revision."
                 continue
               fi
             else
+              failure="$(failed_run "Build and Validate" "${head_sha}")"
+              if [ -n "${failure}" ]; then
+                failed=$((failed + 1))
+                summary_row "${link}" failed "Build and Validate ${failure% *} on its current head ${head_sha:0:7}, so it isn't merged: ${failure##* }"
+                continue
+              fi
               skipped=$((skipped + 1))
               summary_row "${link}" skipped "No successful Build and Validate run was found for the current PR head revision."
               continue
