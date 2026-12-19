@@ -401,9 +401,11 @@ automation.
   is made through `github-commit.sh` (`scripts/open-automation-pr.sh`) with
   `GITHUB_TOKEN`, so GitHub signs it as `github-actions[bot]`'s and the check
   passes it.
-  Anything else that needs a person (a check that can't run because GitHub
-  doesn't list or serve the commits or gives no verdict on one, a merge or
-  approval GitHub refuses, or a run that fails) goes in the issue "The merge
+  Anything else that needs a person (a pull request whose newest validation
+  run for its head failed, timed out or was cancelled, with none passing or
+  still going; a check that can't run because GitHub doesn't list or serve
+  the commits or gives no verdict on one; a merge or approval GitHub refuses;
+  or a run that fails) goes in the issue "The merge
   sweep needs attention", which the run's last step opens or adds to
   (`scripts/automated-pr-issue.sh`) and which closes itself once every pull
   request it names has merged, been closed or gone through a run cleanly.
