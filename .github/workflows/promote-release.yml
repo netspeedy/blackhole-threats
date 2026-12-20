@@ -87,7 +87,10 @@ jobs:
       - name: Check the candidate's image
         env:
           PRERELEASE_TAG: ${{ steps.promote.outputs.prerelease_tag }}
-        run: bash .image-check/scripts/check-image.sh "ghcr.io/${GITHUB_REPOSITORY}:${PRERELEASE_TAG}"
+          RELEASE_SHA: ${{ steps.promote.outputs.release_sha }}
+        run: |
+          bash .image-check/scripts/check-image.sh --expect-version "${PRERELEASE_TAG}" --expect-revision "${RELEASE_SHA}" \
+            --annotations "ghcr.io/${GITHUB_REPOSITORY}:${PRERELEASE_TAG}"
 
       - name: Create and push stable tag
         env:
