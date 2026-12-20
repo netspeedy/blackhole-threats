@@ -440,6 +440,19 @@ automation.
   have passed. Dispatch Dependabot Merge to sweep sooner. It only takes open,
   non-draft pull requests by `dependabot[bot]` or `github-actions[bot]`, and
   squash-merges them; it never turns on GitHub's auto-merge.
+- After its merges, the daily Dependabot Merge run (or a dispatch) merges
+  `main` into every Dependabot pull request that has fallen behind it
+  (`scripts/refresh-stale.sh` and `scripts/refresh-from-main.sh`,
+  byte-identical to cctx's and access's copies). Dependabot rebases only on a
+  conflict, so a pull request that went red against an older `main` would
+  never run its checks again. The merge goes through GitHub's merge API with
+  `AUTOMATION_AUTOMERGE_TOKEN`, so GitHub signs it as netspeedybot's, the
+  per-commit check accepts it, and its push starts Build and Validate and
+  Container Image; `[dependabot skip]` in its message keeps Dependabot
+  managing the branch. Those runs are netspeedybot's, so the merge job's
+  `workflow_run` condition admits that actor alongside Dependabot and
+  `github-actions[bot]`; the candidate step and `automated-pr.sh` still decide
+  what merges.
 - The pin refresh is titled `container:`, because everything it changes ships
   in the image, and the site's npm updates are titled `chore:`, because the
   site isn't in the package.
