@@ -35,12 +35,13 @@ ARG BUILD_DATE=unknown
 
 LABEL org.opencontainers.image.title="blackhole-threats" \
       org.opencontainers.image.description="BGP blackhole route server for threat feeds" \
-      org.opencontainers.image.url="https://github.com/netspeedy/blackhole-threats" \
+      org.opencontainers.image.vendor="Netspeedy" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.url="https://netspeedy.github.io/blackhole-threats/" \
       org.opencontainers.image.source="https://github.com/netspeedy/blackhole-threats" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
-      org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.created="${BUILD_DATE}"
 
 # ca-certificates for HTTPS feeds, tzdata for TZ.
 RUN apt-get update \
