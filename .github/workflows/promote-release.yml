@@ -75,6 +75,20 @@ jobs:
             echo "release_sha=${release_sha}"
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Check out the image check
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .image-check
+          sparse-checkout: scripts/check-image.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Check the candidate's image
+        env:
+          PRERELEASE_TAG: ${{ steps.promote.outputs.prerelease_tag }}
+        run: bash .image-check/scripts/check-image.sh "ghcr.io/${GITHUB_REPOSITORY}:${PRERELEASE_TAG}"
+
       - name: Create and push stable tag
         env:
           RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}

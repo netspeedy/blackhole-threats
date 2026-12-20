@@ -344,6 +344,23 @@ automation.
   config through `/config` as documented and smoke-tested by CI.
 - Keep container platform coverage at `linux/amd64` and `linux/arm64` unless the
   workflows and README are updated together.
+- The image carries the full OCI label set. The Dockerfile sets title,
+  description, vendor, licences, source and url (the Pages site), and the
+  workflow passes only version, revision and created, as build arguments.
+  Don't hand `docker/metadata-action`'s labels to the build again: they
+  override the Dockerfile's with the GitHub repository's description and URL.
+  Before pushing, Container Image builds the image once for the runner and
+  copies its `org.opencontainers.image.*` labels into `index:` and `manifest:`
+  annotations, so the index and each platform's manifest carry the same set.
+  After the push, `scripts/check-image.sh` inspects the image by digest and
+  fails the run unless it lists `linux/amd64` and `linux/arm64` and every
+  label is present and non-empty on both. Automated Release Candidate waits on
+  that run, and Promote Release Candidate runs the same check on the
+  candidate's image before it tags stable. Both take the script from the
+  workflow's own commit, so a replay of a tag from before the check still runs
+  it, and fails, because those images have no vendor label. The script is
+  byte-identical to the copies in the other netspeedy image repositories;
+  change them together.
 - If container paths, labels, runtime user expectations, or startup behavior
   change, update `Dockerfile`, `packaging/container/`, the container workflow,
   the README container section and the site's Container page together.
