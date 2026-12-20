@@ -1,3 +1,41 @@
+blackhole-threats (1.1.17-1) stable; urgency=medium
+
+  * Judge a refused merge by the pull request's state (#312).
+  * Give svgo the patched css-what in /website (#290).
+  * Check whether the website still needs its svgo override (#313).
+  * Bump @babel/parser from 7.29.17 to 7.29.19 in /website.
+  * Bump @astrojs/sitemap from 3.7.7 to 3.7.8 in /website.
+  * Handle a missing svgo in the override check and document it (#314).
+  * Retry transient GitHub errors when listing merge candidates (#315).
+  * Bump puppeteer from 26.0.0 to 26.1.0 in /website.
+  * Bump @fontsource-variable/inter from 5.3.1 to 5.3.2 in /website.
+  * Move the release token to the release Environment (#318).
+  * Pull Docker Hub images through mirror.gcr.io (#319).
+  * Bump es-module-lexer from 3.0.5 to 3.0.6 in /website.
+  * Bump vite from 8.4.2 to 8.4.4 in /website.
+  * Count a commit as a bot's only when GitHub signed it (#324).
+  * Check every commit on a bot's branch before the sweep merges it (#325).
+  * Drop the merge sweep's auto-merge fallback (#326).
+  * Drop the auto-merge fallback from the Dependabot Merge notes (#327).
+  * Open an issue when the merge sweep can't check a bot's commits (#328).
+  * Raise the merge sweep's issue for anything that needs a person (#329).
+  * Sign the APT repository with a new key as well as the old one (#320).
+  * Bump @babel/parser from 7.29.19 to 7.29.21 in /website.
+  * Bump @babel/helper-validator-identifier from 7.29.17 to 7.29.20 in
+    /website.
+  * Bump i18next from 27.2.12 to 27.2.15 in /website.
+  * Bump puppeteer from 26.1.0 to 26.2.0 in /website.
+  * Bump astro from 7.5.1 to 7.5.2 in /website.
+  * Bump magic-string from 1.4.5 to 1.5.1 in /website.
+  * Bump @babel/helper-string-parser from 7.29.17 to 7.29.20 in /website.
+  * Bump @babel/types from 7.29.18 to 7.29.20 in /website.
+  * Let Pages follow an APT publish replayed from main (#338).
+  * Report bot pull requests whose validation failed (#339).
+  * Merge main into Dependabot pull requests that fall behind it (#340).
+  * Label the image with the full OCI set and check it on release (#341).
+
+ -- Simon Oakes <813389+soakes@users.noreply.github.com>  Sun, 20 Dec 2026 16:12:57 +0000
+
 blackhole-threats (1.1.16-1) stable; urgency=medium
 
   * Bump shiki from 4.6.0 to 4.6.1 in /website.
