@@ -1,3 +1,15 @@
+blackhole-threats (1.2.0-1) stable; urgency=medium
+
+  * Group the website's updates (#343).
+  * Check the image's version, revision and annotations (#344).
+  * Bump the website group in /website with 6 updates.
+  * Bump release-drafter/release-drafter from 7.11.0 to 8.0.0.
+  * Use release-drafter v8's change variables (#347).
+  * Draft release notes on pull requests that change Release Drafter (#348).
+  * Log in the netspeedy console format by default (#349).
+
+ -- Simon Oakes <813389+soakes@users.noreply.github.com>  Mon, 21 Dec 2026 18:16:33 +0000
+
 blackhole-threats (1.1.17-1) stable; urgency=medium
 
   * Judge a refused merge by the pull request's state (#312).
