@@ -18,6 +18,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netspeedy/blackhole-threats/internal/config"
+	"github.com/netspeedy/blackhole-threats/internal/logging"
 )
 
 const sampleJSONLFeed = `{"cidr":"203.0.113.0/24","rir":"TEST","sblid":"SBL1"}
@@ -240,7 +241,7 @@ func TestDropShortPrefixesCatchesSummarisedPrefixes(t *testing.T) {
 		netip.MustParsePrefix("198.51.100.0/24"),
 		netip.MustParsePrefix("2000::/15"),
 	}
-	kept, dropped := Reader{}.dropShortPrefixes(summarized, log.Fields{"sources": []string{"test"}})
+	kept, dropped := Reader{}.dropShortPrefixes(summarized, "feeds", []string{"test"})
 	assertPrefixes(t, kept, "198.51.100.0/24")
 	if dropped != 2 {
 		t.Fatalf("dropShortPrefixes() dropped = %d, want 2", dropped)
@@ -251,39 +252,39 @@ func TestDropShortPrefixesCatchesSummarisedPrefixes(t *testing.T) {
 func TestReadManyLogsEachDroppedPrefix(t *testing.T) {
 	var buf bytes.Buffer
 	logger := log.StandardLogger()
-	out, formatter := logger.Out, logger.Formatter
-	logger.SetOutput(&buf)
-	logger.SetFormatter(&log.JSONFormatter{})
+	out, formatter, hooks := logger.Out, logger.Formatter, logger.Hooks
+	logging.NewOutput(logging.JSON, logging.Stream{Writer: &buf}, logging.Stream{Writer: &buf}).Use(logger)
 	t.Cleanup(func() {
 		logger.SetOutput(out)
 		logger.SetFormatter(formatter)
+		logger.ReplaceHooks(hooks)
 	})
 
 	source := writeFeed(t, "feed.txt", "0.0.0.0/0\n198.51.100.0/24\n")
 	Reader{}.ReadMany(context.Background(), config.Feed{URL: source})
 
-	var warning, parsed map[string]any
+	var warning, read map[string]any
 	for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
 		var entry map[string]any
 		if err := json.Unmarshal(line, &entry); err != nil {
 			t.Fatalf("log line %q isn't JSON: %v", line, err)
 		}
 		switch entry["msg"] {
-		case "Dropped prefix shorter than the minimum length":
+		case "Short prefix dropped":
 			warning = entry
-		case "Parsed threat feed":
-			parsed = entry
+		case "Feed read":
+			read = entry
 		}
 	}
 
 	if warning == nil {
 		t.Fatalf("no warning for the dropped prefix in:\n%s", buf.String())
 	}
-	if warning["level"] != "warning" || warning["source"] != source || warning["prefix"] != "0.0.0.0/0" || warning["min_prefix_length"] != float64(8) {
-		t.Fatalf("warning = %v, want level warning, source %s, prefix 0.0.0.0/0 and min_prefix_length 8", warning, source)
+	if warning["level"] != "WARN" || warning["feed"] != source || warning["prefix"] != "0.0.0.0/0" || warning["min_prefix_length"] != float64(8) {
+		t.Fatalf("warning = %v, want level WARN, feed %s, prefix 0.0.0.0/0 and min_prefix_length 8", warning, source)
 	}
-	if parsed == nil || parsed["prefixes_read"] != float64(2) || parsed["prefixes_dropped"] != float64(1) {
-		t.Fatalf("Parsed threat feed = %v, want prefixes_read 2 and prefixes_dropped 1", parsed)
+	if read == nil || read["prefixes"] != float64(2) || read["dropped"] != float64(1) {
+		t.Fatalf("Feed read = %v, want prefixes 2 and dropped 1", read)
 	}
 }
 

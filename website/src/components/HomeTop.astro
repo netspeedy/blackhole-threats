@@ -29,19 +29,19 @@ function shell(line: string, first: boolean): string {
 }
 const commandLines = (lines: string[]) => lines.map((line, i) => shell(line, i === 0));
 
-/** A logfmt line: keys muted, the level coloured, the message bright and other values tinted. */
-function logfmt(line: string): string {
-  const pairs = line.match(/\w+=(?:"(?:[^"\\]|\\.)*"|\S*)/g) ?? [];
-  const body = pairs.map((pair) => {
+/** A log line: the level coloured, the message bright, field values tinted and the rest muted. */
+function logLine(line: string): string {
+  const parts = line.match(/^(\S+) (\S+)( +)(\S+)( +)(.*?)(?: \| (.*))?$/);
+  if (!parts) return esc(line);
+  const [, time, level, levelGap, component, componentGap, message, fields = ""] = parts;
+  const levelKind = level === "INFO" ? "y" : level === "WARN" ? "d" : level === "ERROR" ? "e" : "m";
+  const pairs = (fields.match(/\w+=(?:"(?:[^"\\]|\\.)*"|\S*)/g) ?? []).map((pair) => {
     const at = pair.indexOf("=");
-    const key = pair.slice(0, at);
-    const value = pair.slice(at + 1);
-    const kind =
-      key === "level" ? (value === "info" ? "y" : value === "warning" ? "d" : "e") : key === "msg" ? "h" : key === "time" ? "m" : "k";
-    return `<span class="pr">${span("m", `${key}=`)}${span(kind, value)}</span>`;
+    return `<span class="pr">${span("m", pair.slice(0, at + 1))}${span("k", pair.slice(at + 1))}</span>`;
   });
+  const head = `${span("m", time)} ${span(levelKind, level)}${levelGap}${span("m", component)}${componentGap}${span("h", message)}`;
   // Long lines wrap between fields, indented under the line's first one (see .ln below).
-  return `<span class="ln">${body.join(" ")}</span>`;
+  return `<span class="ln">${head}${pairs.length ? ` ${span("m", "|")} ${pairs.join(" ")}` : ""}</span>`;
 }
 
 /** A line of YAML: comments, keys, list dashes and values. */
@@ -56,10 +56,10 @@ function yaml(line: string): string {
 }
 
 const refresh = ["blackhole-threats -conf lab.yaml -once"];
-const refreshOutput = `time=2026-11-05T04:38:15Z level=info msg="Parsed threat feed" prefixes_dropped=0 prefixes_read=4 source=./local-feed.txt
-time=2026-11-05T04:38:15Z level=info msg="Prepared community routes" community=64520:1200 feed_count=1 prefixes_dropped=0 prefixes_read=4 prefixes_summarized=3
-time=2026-11-05T04:38:15Z level=info msg="Refresh completed" active_routes=3 announced=3 duration_ms=2 withdrawn=0
-time=2026-11-05T04:38:15Z level=info msg="Completed single refresh cycle"`;
+const refreshOutput = `2026-12-21T17:44:54Z INFO  feed       Feed read | feed=./local-feed.txt prefixes=4 dropped=0
+2026-12-21T17:44:54Z INFO  refresh    Community prepared | community=64520:1200 feeds=1 read=4 dropped=0 prefixes=3
+2026-12-21T17:44:54Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=3 removed=0 duration=1ms
+2026-12-21T17:44:54Z INFO  server     Stopping`;
 const config = `gobgp:
   global:
     config:
@@ -91,7 +91,7 @@ const tabs = [
       span("cm", "# the quickstart's run, startup lines left out"),
       ...commandLines(refresh),
       "",
-      ...refreshOutput.split("\n").map(logfmt),
+      ...refreshOutput.split("\n").map(logLine),
     ],
   },
   {

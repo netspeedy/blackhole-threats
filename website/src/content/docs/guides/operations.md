@@ -13,11 +13,11 @@ feed goes bad.
    and replace the local ASN, the router ID, the neighbors and the feeds with your own.
 2. Check it with `-check-config`.
 3. Run it once with `-once` on a port other than 179, from a host that can reach the feeds, and
-   check the `Loaded runtime configuration` line shows the `local_as`, `router_id`, `peer_count`
-   and `default_community` you expect, and that every feed logs `Parsed threat feed`.
+   check the `Run started` line shows the `local_as`, `router_id`, `peers` and
+   `default_community` you expect, and that every feed logs `Feed read`.
 4. Put the [router policy](/blackhole-threats/guides/router-policy/) in place before the routes
    arrive.
-5. Start the long-running service on 179 and watch for the first `Refresh completed`.
+5. Start the long-running service on 179 and watch for the first `Refresh finished`.
 6. Check on a router that the sessions are up and the routes are installed as blackholes.
 
 ## Refresh or restart
@@ -40,11 +40,11 @@ for any change to the config or the flags.
 1. Edit a copy of the config.
 2. Check it with `-check-config`.
 3. If the change adds or removes feeds, changes communities or could change the route count a lot,
-   run the copy with `-once` on another port and compare the `prefixes_read` and
-   `prefixes_summarized` numbers with what the live daemon logs.
+   run the copy with `-once` on another port and compare the `read` and `prefixes` numbers on each
+   `Community prepared` with what the live daemon logs.
 4. If communities changed, update the router policy first.
 5. Put the copy in place and restart the service.
-6. Watch for the first `Refresh completed` and check its `active_routes`.
+6. Watch for the first `Refresh finished` and check its `prefixes`.
 
 Avoid restarting while a feed is failing if you rely on its routes being carried forward, since a
 restart loses them.
@@ -61,31 +61,39 @@ A shorter interval for a while is handy when you're investigating a feed. Set it
 
 ## What healthy looks like
 
-At startup, `Loaded runtime configuration` with the values you expect. Then on every refresh, one
-`Parsed threat feed` per feed, one `Prepared community routes` per community, and a
-`Refresh completed`:
+At startup, the version and the settings you expect. Then on every refresh, one `Feed read` per
+feed, one `Community prepared` per community, and a `Refresh finished` with `result=success` and
+no `failed_feeds`:
 
 ```text
-time=2026-11-05T04:40:39Z level=info msg="Refresh completed" active_routes=3 announced=0 duration_ms=0 withdrawn=0
+2026-12-21T17:46:01Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=0 removed=0 duration=0ms
 ```
 
-`announced` and `withdrawn` are usually small, since only changed routes are sent, and
-`active_routes` moves gradually as the feeds change. `duration_ms` is the whole refresh, which is
-mostly fetching: communities are read one after another, so it's roughly the slowest feed in each
-community added together.
+`added` and `removed` are usually small, since only changed routes are sent, and `prefixes` moves
+gradually as the feeds change. `duration` is the whole refresh, which is mostly fetching:
+communities are read one after another, so it's roughly the slowest feed in each community added
+together. Between refreshes there's a `Status` line every hour, whose `peers` should show every
+neighbor up, such as `peers=2/2`.
+
+Warnings and errors go to standard error, which the journal stores at their own priority, so
+`journalctl -u blackhole-threats -p warning` shows only the lines that need a look.
 
 ## When to look closer
 
-- The same feed logs `Failed to read threat feed` on refresh after refresh. Its community is
-  stuck on old routes until it's fixed.
-- `Keeping previous community routes after feed errors` keeps appearing for one community.
-- A feed's `prefixes_read` falls far below its usual number. A feed that gives no prefixes at all
+- `All feeds failed`, an error, means none of the feeds could be read, which usually points at
+  the host's network or DNS rather than at the feeds. Every community keeps its routes, but none
+  of them is fresh.
+- The same feed logs `Feed failed` on refresh after refresh. Its community is stuck on old routes
+  until it's fixed.
+- `Previous routes kept` keeps appearing for one community.
+- A feed's `prefixes` on `Feed read` falls far below its usual number. A feed that gives no prefixes at all
   fails and keeps its old routes, but one that gives a handful where it used to give thousands is
   taken at its word.
-- `active_routes` jumps or falls sharply after a feed or config change.
-- `Dropped prefix shorter than the minimum length` from a feed that doesn't usually list such
-  broad prefixes. Something upstream has probably gone wrong with it.
-- No `Refresh completed` for longer than the refresh interval.
-- The service keeps restarting with a `level=fatal` line: the config or a flag is wrong.
+- `prefixes` on `Refresh finished` jumps or falls sharply after a feed or config change.
+- `Short prefix dropped` from a feed that doesn't usually list such broad prefixes. Something
+  upstream has probably gone wrong with it.
+- `Status` shows fewer peers up than configured.
+- No `Refresh finished` for longer than the refresh interval, or no `Status` for over an hour.
+- The service keeps restarting with an `ERROR` line: the config or a flag is wrong.
 
 [Troubleshooting](/blackhole-threats/guides/troubleshooting/) has what to check for each.

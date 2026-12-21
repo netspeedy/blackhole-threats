@@ -1,4 +1,4 @@
-.TH BLACKHOLE-THREATS 8 "April 2026" "blackhole-threats" "System Administration"
+.TH BLACKHOLE-THREATS 8 "December 2026" "blackhole-threats" "System Administration"
 .SH NAME
 blackhole-threats \- threat-feed-driven RTBH route server
 .SH SYNOPSIS
@@ -31,10 +31,14 @@ prefixes, such as an empty response or an HTML error page, counts as failed
 unless the feed sets
 .BR allow_empty .
 .PP
-Runtime logs are emitted to standard output in a structured logfmt-style
-format suitable for local reading, journald, and syslog-style collection.
-Startup logs include build metadata plus the effective runtime configuration
-summary.
+Each log line has the time in UTC, the level, the component it comes from, a
+short message and its fields as
+.IR key = value
+pairs. Information and debug lines go to standard output, warnings and errors
+to standard error. When standard output or standard error is the systemd
+journal, the daemon leaves its own time out and prefixes each line with its
+priority. At startup the daemon logs its version and the settings it runs with,
+and every hour it logs a status line.
 .SH OPTIONS
 .B blackhole-threats
 takes no arguments other than these options. Anything else, such as an option
@@ -55,11 +59,14 @@ Enable debug logging.
 .TP
 .BI \-log-format " FORMAT"
 Set the log output format. Supported values are
-.BR logfmt
+.BR console ,
+.BR json
 and
-.BR json .
-The default is
 .BR logfmt .
+The default is
+.BR console .
+An unknown value logs a warning and uses
+.BR console .
 .TP
 .BI \-log-level " LEVEL"
 Set the log level. Supported values are
@@ -73,7 +80,8 @@ and
 .BR trace .
 The default is
 .BR info .
-The
+The log itself has four levels: panic and fatal lines are written as ERROR,
+and trace lines as DEBUG. The
 .B \-debug
 flag remains as a shorthand for
 .BR "\-log-level debug" .
