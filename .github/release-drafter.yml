@@ -2,58 +2,73 @@ name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 change-template: "- $CHANGE_TITLE ([$CHANGE_REFERENCE]($CHANGE_URL))"
 change-title-escapes: '\<*_&@`'
-exclude-labels:
-  - skip-changelog
 categories:
   - title: "Breaking Changes"
-    labels:
-      - breaking
+    when:
+      labels:
+        - breaking
   - title: "Features"
-    labels:
-      - enhancement
+    when:
+      labels:
+        - enhancement
   - title: "Fixes"
-    labels:
-      - bug
+    when:
+      labels:
+        - bug
   - title: "Packaging and Delivery"
-    labels:
-      - container
-      - packaging
+    when:
+      labels:
+        - container
+        - packaging
   - title: "Release Workflow"
-    labels:
-      - release
+    when:
+      labels:
+        - release
   - title: "CI and Automation"
-    labels:
-      - ci
+    when:
+      labels:
+        - ci
   - title: "Dependencies"
     collapse-after: 3
-    labels:
-      - dependencies
+    when:
+      labels:
+        - dependencies
   - title: "Documentation"
-    labels:
-      - documentation
+    when:
+      labels:
+        - documentation
   - title: "Maintenance"
-    labels:
-      - maintenance
-version-resolver:
+    when:
+      labels:
+        - maintenance
+  - type: pre-exclude
+    when:
+      labels:
+        - skip-changelog
   # Documentation, CI, and maintenance labels can still appear in grouped
   # release notes when they ship alongside release-bearing work, but they
   # should not bump the version on their own. `scripts/next-release.sh` is the
   # gating source of truth for whether a new draft or tag should exist at all.
-  major:
-    labels:
-      - breaking
-  minor:
-    labels:
-      - enhancement
-  patch:
-    labels:
-      - bug
-      - dependencies
-      - container
-      - packaging
-      - security
-      - release
-  default: patch
+  - type: version-resolver
+    semver-increment: major
+    when:
+      labels:
+        - breaking
+  - type: version-resolver
+    semver-increment: minor
+    when:
+      labels:
+        - enhancement
+  - type: version-resolver
+    semver-increment: patch
+    when:
+      labels:
+        - bug
+        - dependencies
+        - container
+        - packaging
+        - security
+        - release
 autolabeler:
   - label: breaking
     title:
