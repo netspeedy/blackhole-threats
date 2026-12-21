@@ -14,6 +14,8 @@ import (
 
 	"github.com/osrg/gobgp/v3/pkg/config/oc"
 	"gopkg.in/yaml.v3"
+
+	"github.com/netspeedy/blackhole-threats/internal/logging"
 )
 
 var ErrMalformedCommunity = errors.New("malformed community")
@@ -202,7 +204,7 @@ func ValidateFeed(feed Feed) error {
 
 	parsed, err := url.Parse(source)
 	if err != nil {
-		return fmt.Errorf("parse feed %q: %w", source, err)
+		return fmt.Errorf("parse feed %q: %w", logging.RedactURL(source), logging.RedactURLError(err))
 	}
 
 	switch parsed.Scheme {
@@ -222,7 +224,7 @@ func ValidateFeeds(feeds []Feed, asn uint32) error {
 			return fmt.Errorf("feed %d: %w", i+1, err)
 		}
 		if feed.Community == 0 && !hasDefault {
-			return fmt.Errorf("feed %d: %w: %s has no community, and local AS %d is a 4-byte ASN, which doesn't fit in <ASN>:666; set community on the feed (a -feed flag can't)", i+1, ErrNoDefaultCommunity, feed.URL, asn)
+			return fmt.Errorf("feed %d: %w: %s has no community, and local AS %d is a 4-byte ASN, which doesn't fit in <ASN>:666; set community on the feed (a -feed flag can't)", i+1, ErrNoDefaultCommunity, logging.RedactURL(feed.URL), asn)
 		}
 	}
 

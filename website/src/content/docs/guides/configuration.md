@@ -135,8 +135,7 @@ the default community and can't set `allow_empty`.
 
 blackhole-threats won't announce an IPv4 prefix shorter than `/8` or an IPv6 prefix shorter than
 `/16`. If a feed lists one, such as `0.0.0.0/0`, it's dropped with a
-`Dropped prefix shorter than the minimum length` warning and the rest of the feed is used as
-normal. You only need a `limits` section to change those floors:
+`Short prefix dropped` warning and the rest of the feed is used as normal. You only need a `limits` section to change those floors:
 
 ```yaml
 limits:

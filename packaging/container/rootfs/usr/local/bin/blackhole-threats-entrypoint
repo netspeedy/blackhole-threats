@@ -1,35 +1,31 @@
 #!/bin/sh
 set -eu
 
-timestamp() {
-    date -u '+%Y-%m-%dT%H:%M:%SZ'
-}
-
-escape_value() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
-
-log_line() {
+# log LEVEL MESSAGE [KEY=VALUE...] writes a line the way the daemon's console format does, with
+# warnings and errors on stderr.
+log() {
     level="$1"
-    message="$2"
+    line="$2"
     shift 2
 
-    printf 'time=%s level=%s msg="%s"' "$(timestamp)" "$level" "$(escape_value "$message")"
-    while [ "$#" -gt 0 ]; do
-        key="${1%%=*}"
-        value="${1#*=}"
-        printf ' %s="%s"' "$key" "$(escape_value "$value")"
-        shift
+    separator=' | '
+    for field in "$@"; do
+        key="${field%%=*}"
+        value="${field#*=}"
+        case "$value" in
+            *' '* | *'"'* | *=*)
+                value="\"$(printf '%s' "$value" | sed 's/\\/\\\\/g; s/"/\\"/g')\""
+                ;;
+        esac
+        line="${line}${separator}${key}=${value}"
+        separator=' '
     done
-    printf '\n'
-}
 
-log_info() {
-    log_line info "$@"
-}
-
-log_error() {
-    log_line error "$@"
+    prefix="$(date -u '+%Y-%m-%dT%H:%M:%SZ') $(printf '%-5s %-10s' "$level" entrypoint)"
+    case "$level" in
+        WARN | ERROR) printf '%s %s\n' "$prefix" "$line" >&2 ;;
+        *) printf '%s %s\n' "$prefix" "$line" ;;
+    esac
 }
 
 DEFAULT_CONF="/config/blackhole-threats.yaml"
@@ -38,7 +34,7 @@ EXTRA_OPTS="${BLACKHOLE_THREATS_EXTRA_OPTS:-}"
 
 if [ ! -f "$CONF_PATH" ]; then
     if [ "$CONF_PATH" = "$DEFAULT_CONF" ]; then
-        log_info "Creating default configuration file" "config_path=$CONF_PATH"
+        log INFO "Config missing" "path=$CONF_PATH"
         cat > "$CONF_PATH" <<'CONF'
 # Default configuration
 gobgp:
@@ -55,9 +51,9 @@ feeds:
 #  - url: http://localhost/drop.txt
 #    community: 64512:666
 CONF
-        log_info "Created default configuration file" "config_path=$CONF_PATH"
+        log INFO "Default config written" "path=$CONF_PATH"
     else
-        log_error "Configuration file not found" "config_path=$CONF_PATH"
+        log ERROR "Config missing" "path=$CONF_PATH"
         exit 1
     fi
 fi

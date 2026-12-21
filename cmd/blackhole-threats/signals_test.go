@@ -89,26 +89,26 @@ feeds:
 		}
 	}
 
-	waitFor(`msg="Refresh completed"`)
+	waitFor(`Refresh finished | result=success`)
 	for _, sig := range []struct {
 		signal os.Signal
 		name   string
 	}{
-		{syscall.SIGUSR1, `signal="user defined signal 1"`},
-		{syscall.SIGHUP, `signal=hangup`},
+		{syscall.SIGUSR1, "SIGUSR1"},
+		{syscall.SIGHUP, "SIGHUP"},
 	} {
 		if err := cmd.Process.Signal(sig.signal); err != nil {
 			t.Fatalf("send %v: %v", sig.signal, err)
 		}
-		waitFor(`msg="Refresh signal received" ` + sig.name)
-		waitFor(`msg="Refresh completed"`)
+		waitFor(`Refresh requested | signal=` + sig.name)
+		waitFor(`Refresh finished | result=success`)
 	}
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatalf("send SIGTERM: %v", err)
 	}
-	waitFor(`msg="Shutdown requested" signal=terminated`)
-	waitFor(`msg="Stopped blackhole-threats"`)
+	waitFor(`Stopping | signal=SIGTERM`)
+	waitFor(` server     Stopped`)
 
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("the daemon exited with %v after SIGTERM, want exit code 0", err)

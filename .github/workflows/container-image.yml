@@ -129,19 +129,18 @@ jobs:
           docker kill --signal=SIGUSR1 "$cid"
           sleep 2
           test "$(docker inspect -f '{{.State.Running}}' "$cid")" = true
-          docker logs "$cid" 2>&1 | grep -F 'msg="Refresh signal received"'
+          docker logs "$cid" 2>&1 | grep -F 'Refresh requested | signal=SIGUSR1'
           docker kill --signal=SIGHUP "$cid"
           sleep 2
           test "$(docker inspect -f '{{.State.Running}}' "$cid")" = true
-          docker logs "$cid" 2>&1 | grep -F 'msg="Refresh signal received" signal=hangup'
+          docker logs "$cid" 2>&1 | grep -F 'Refresh requested | signal=SIGHUP'
           docker stop "$cid"
           test "$(docker inspect -f '{{.State.ExitCode}}' "$cid")" = 0
           logs="$(docker logs "$cid" 2>&1)"
           printf '%s\n' "$logs"
-          printf '%s\n' "$logs" | grep -F 'msg="Starting blackhole-threats"'
-          printf '%s\n' "$logs" | grep -F 'tag_version='
-          printf '%s\n' "$logs" | grep -F 'msg="Shutdown requested" signal=terminated'
-          printf '%s\n' "$logs" | grep -F 'msg="Stopped blackhole-threats"'
+          printf '%s\n' "$logs" | grep -E ' INFO  server     blackhole-threats [^ ]+ started$'
+          printf '%s\n' "$logs" | grep -F 'Stopping | signal=SIGTERM'
+          printf '%s\n' "$logs" | grep -E ' INFO  server     Stopped$'
           docker rm -f "$cid"
           rm -rf .tmp-config
 
@@ -169,13 +168,19 @@ jobs:
             exit 1
           fi
           # Arguments after the image name go to the daemon, after BLACKHOLE_THREATS_EXTRA_OPTS, so
-          # the later -log-format wins. An image that drops them runs the daemon instead, which
-          # never exits, hence the timeouts.
+          # the later -log-format wins and the daemon never warns about the bogus one. An image that
+          # drops them runs the daemon instead, which never exits, hence the timeouts.
           timeout 60 docker run --rm blackhole-threats:test -version | grep -E '^blackhole-threats '
-          timeout 60 docker run --rm \
+          out="$(timeout 60 docker run --rm \
             -v "$PWD/.tmp-config:/config" \
             -e BLACKHOLE_THREATS_EXTRA_OPTS="-log-format bogus" \
-            blackhole-threats:test -log-format logfmt -check-config | grep -F 'configuration OK'
+            blackhole-threats:test -log-format logfmt -check-config 2>&1)"
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -F 'configuration OK'
+          if printf '%s\n' "$out" | grep -F 'Log format unknown'; then
+            echo "the -log-format after the image name didn't win" >&2
+            exit 1
+          fi
           rm -rf .tmp-config
 
       - name: Validate published platforms

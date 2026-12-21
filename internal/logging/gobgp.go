@@ -1,60 +1,58 @@
 package logging
 
 import (
-	"os"
 	"strings"
 
 	gobgplog "github.com/osrg/gobgp/v3/pkg/log"
 	log "github.com/sirupsen/logrus"
 )
 
+// GoBGPLogger passes the embedded GoBGP server's lines on with gobgp as the component, keeping
+// GoBGP's own messages and fields and mapping its levels onto ours.
 type GoBGPLogger struct {
 	logger *log.Logger
 }
 
-func NewGoBGPLogger(level log.Level, formatter log.Formatter) *GoBGPLogger {
+func NewGoBGPLogger(level log.Level, output *Output) *GoBGPLogger {
 	logger := log.New()
-	if formatter == nil {
-		formatter = OperatorFormatter{}
-	}
-	logger.SetFormatter(formatter)
-	logger.SetOutput(os.Stdout)
+	output.Use(logger)
 	logger.SetLevel(level)
 
 	return &GoBGPLogger{logger: logger}
 }
 
-func normalizeFields(fields gobgplog.Fields) log.Fields {
-	normalized := make(log.Fields, len(fields))
+func (l *GoBGPLogger) entry(fields gobgplog.Fields) *log.Entry {
+	normalized := make(log.Fields, len(fields)+1)
 	for key, value := range fields {
 		normalized[strings.ToLower(key)] = value
 	}
+	normalized[componentKey] = "gobgp"
 
-	return normalized
+	return l.logger.WithFields(normalized)
 }
 
 func (l *GoBGPLogger) Panic(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Panic(msg)
+	l.entry(fields).Panic(msg)
 }
 
 func (l *GoBGPLogger) Fatal(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Fatal(msg)
+	l.entry(fields).Fatal(msg)
 }
 
 func (l *GoBGPLogger) Error(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Error(msg)
+	l.entry(fields).Error(msg)
 }
 
 func (l *GoBGPLogger) Warn(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Warn(msg)
+	l.entry(fields).Warn(msg)
 }
 
 func (l *GoBGPLogger) Info(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Info(msg)
+	l.entry(fields).Info(msg)
 }
 
 func (l *GoBGPLogger) Debug(msg string, fields gobgplog.Fields) {
-	l.logger.WithField("component", "gobgp").WithFields(normalizeFields(fields)).Debug(msg)
+	l.entry(fields).Debug(msg)
 }
 
 func (l *GoBGPLogger) SetLevel(level gobgplog.LogLevel) {

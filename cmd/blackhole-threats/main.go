@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,39 +20,65 @@ import (
 	"github.com/netspeedy/blackhole-threats/internal/logging"
 )
 
-func runMode(runOnce bool) string {
-	if runOnce {
-		return "oneshot"
+// logVersion is the release the binary came from, without its v, or the build's own version when
+// it isn't a release.
+func logVersion() string {
+	if tag := buildinfo.TagVersion(); tag != "unknown" {
+		return strings.TrimPrefix(tag, "v")
 	}
-
-	return "daemon"
+	return buildinfo.DisplayVersion()
 }
 
-func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int, refreshInterval time.Duration, runOnce bool) {
-	log.WithFields(log.Fields{
-		"tag_version": buildinfo.TagVersion(),
-		"commit":      buildinfo.Commit,
-		"build_date":  buildinfo.BuildDate,
-		"go_version":  runtime.Version(),
-		"go_os":       runtime.GOOS,
-		"go_arch":     runtime.GOARCH,
-		"pid":         os.Getpid(),
-	}).Info("Starting blackhole-threats")
+// logStartup logs the start-up block of a daemon: the headline, then the settings it runs with.
+func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int, refreshInterval time.Duration) {
+	peers := make([]string, 0, len(cfg.GoBGP.Neighbors))
+	for _, neighbor := range cfg.GoBGP.Neighbors {
+		peers = append(peers, neighbor.Config.NeighborAddress)
+	}
+	peersText := strings.Join(peers, ", ")
+	if len(peers) == 0 {
+		peersText = "none"
+	}
+	feedsText := strconv.Itoa(configuredFeeds + extraFeeds)
+	if extraFeeds > 0 {
+		feedsText += fmt.Sprintf(" (%d from -feed)", extraFeeds)
+	}
+	community := defaultCommunityField(cfg.GoBGP.Global.Config.As)
+	communityText := community + " for feeds without their own"
+	if community == "none" {
+		communityText = "none, so every feed sets its own"
+	}
 
-	log.WithFields(log.Fields{
-		"config_path":            cfgPath,
-		"run_mode":               runMode(runOnce),
-		"refresh_interval":       refreshInterval.String(),
-		"configured_feeds":       configuredFeeds,
-		"cli_feeds":              extraFeeds,
-		"total_feeds":            configuredFeeds + extraFeeds,
-		"peer_count":             len(cfg.GoBGP.Neighbors),
-		"local_as":               cfg.GoBGP.Global.Config.As,
-		"router_id":              cfg.GoBGP.Global.Config.RouterId,
-		"default_community":      defaultCommunityField(cfg.GoBGP.Global.Config.As),
-		"min_ipv4_prefix_length": cfg.Limits.MinIPv4(),
-		"min_ipv6_prefix_length": cfg.Limits.MinIPv6(),
-	}).Info("Loaded runtime configuration")
+	logging.Started("server", fmt.Sprintf("blackhole-threats %s started", logVersion()),
+		logging.Setting{Label: "Config", Key: "config", Value: cfgPath},
+		logging.Setting{Label: "Feeds", Key: "feeds", Value: configuredFeeds + extraFeeds, Text: feedsText},
+		logging.Setting{Label: "Refresh", Key: "refresh", Value: refreshInterval, Text: "every " + logging.FormatDuration(refreshInterval)},
+		logging.Setting{Label: "Local AS", Key: "local_as", Value: cfg.GoBGP.Global.Config.As},
+		logging.Setting{Label: "Router ID", Key: "router_id", Value: cfg.GoBGP.Global.Config.RouterId},
+		logging.Setting{Label: "Peers", Key: "peers", Value: peers, Text: peersText},
+		logging.Setting{Label: "Community", Key: "default_community", Value: community, Text: communityText},
+		logging.Setting{Label: "Min IPv4", Key: "min_ipv4_prefix_length", Value: cfg.Limits.MinIPv4(), Text: fmt.Sprintf("/%d", cfg.Limits.MinIPv4())},
+		logging.Setting{Label: "Min IPv6", Key: "min_ipv6_prefix_length", Value: cfg.Limits.MinIPv6(), Text: fmt.Sprintf("/%d", cfg.Limits.MinIPv6())},
+		logging.Setting{Label: "Commit", Key: "commit", Value: buildinfo.ShortCommit()},
+		logging.Setting{Label: "Built", Key: "built", Value: buildinfo.BuildDate},
+		logging.Setting{Label: "Go", Key: "go", Value: fmt.Sprintf("%s %s/%s", runtime.Version(), runtime.GOOS, runtime.GOARCH)},
+	)
+}
+
+// logRunStarted is the one line a -once run starts with in place of the start-up block.
+func logRunStarted(cfgPath string, cfg config.File, feeds int) {
+	logging.With("server",
+		"version", logVersion(),
+		"commit", buildinfo.ShortCommit(),
+		"config", cfgPath,
+		"feeds", feeds,
+		"peers", len(cfg.GoBGP.Neighbors),
+		"local_as", cfg.GoBGP.Global.Config.As,
+		"router_id", cfg.GoBGP.Global.Config.RouterId,
+		"default_community", defaultCommunityField(cfg.GoBGP.Global.Config.As),
+		"min_ipv4_prefix_length", cfg.Limits.MinIPv4(),
+		"min_ipv6_prefix_length", cfg.Limits.MinIPv6(),
+	).Info("Run started")
 }
 
 // refreshSignals start a refresh. SIGHUP is handled like SIGUSR1, the usual reload signal for a
@@ -58,8 +86,8 @@ func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int
 // SIGHUP would drop every route, and there's no config reload for it to mean instead.
 var refreshSignals = []os.Signal{syscall.SIGUSR1, syscall.SIGHUP}
 
-// defaultCommunityField is the default community for the startup log, or "none" for a 4-byte ASN,
-// which doesn't have one.
+// defaultCommunityField is the default community for the start-up log, or "none" for a 4-byte
+// ASN, which doesn't have one.
 func defaultCommunityField(asn uint32) string {
 	community, ok := config.DefaultCommunity(asn)
 	if !ok {
@@ -87,7 +115,7 @@ func defineFlags(fs *flag.FlagSet, f *cliFlags) {
 	fs.StringVar(&f.cfgPath, "conf", "blackhole-threats.yaml", "Configuration file")
 	fs.BoolVar(&f.checkConfig, "check-config", false, "Validate configuration and exit")
 	fs.BoolVar(&f.debug, "debug", false, "Enable debug logging")
-	fs.StringVar(&f.logFormat, "log-format", "logfmt", "Log format (logfmt or json)")
+	fs.StringVar(&f.logFormat, "log-format", "console", "Log format (console, json or logfmt)")
 	fs.StringVar(&f.logLevel, "log-level", "info", "Log level (panic, fatal, error, warn, info, debug, trace)")
 	fs.BoolVar(&f.once, "once", false, "Run a single refresh cycle and exit")
 	fs.DurationVar(&f.refreshRate, "refresh-rate", 2*time.Hour, "Refresh timer")
@@ -112,8 +140,8 @@ func argumentError(fs *flag.FlagSet) string {
 }
 
 func main() {
-	log.SetFormatter(logging.OperatorFormatter{})
-	log.SetOutput(os.Stdout)
+	stdout, stderr := logging.StandardStreams()
+	logging.NewOutput(logging.Console, stdout, stderr).Use(log.StandardLogger())
 
 	var flags cliFlags
 	defineFlags(flag.CommandLine, &flags)
@@ -130,11 +158,12 @@ func main() {
 		return
 	}
 
-	formatter, err := logging.NewFormatter(flags.logFormat)
-	if err != nil {
-		log.WithField("log_format", flags.logFormat).WithError(err).Fatal("Invalid log format")
+	format, known := logging.ParseFormat(flags.logFormat)
+	output := logging.NewOutput(format, stdout, stderr)
+	output.Use(log.StandardLogger())
+	if !known {
+		logging.With("config", "log_format", flags.logFormat).Warn("Log format unknown")
 	}
-	log.SetFormatter(formatter)
 
 	selectedLogLevel := flags.logLevel
 	if flags.debug {
@@ -143,35 +172,39 @@ func main() {
 
 	parsedLogLevel, err := log.ParseLevel(selectedLogLevel)
 	if err != nil {
-		log.WithField("log_level", selectedLogLevel).WithError(err).Fatal("Invalid log level")
+		logging.With("config", "log_level", selectedLogLevel).WithError(err).Fatal("Log level invalid")
 	}
 	log.SetLevel(parsedLogLevel)
 
 	cfg, err := config.Load(flags.cfgPath)
 	if err != nil {
-		log.WithError(err).Fatal("Failed to load configuration")
+		logging.With("config", "path", flags.cfgPath).WithError(err).Fatal("Config load failed")
 	}
 	if err := cfg.Validate(); err != nil {
-		log.WithError(err).Fatal("Invalid configuration")
+		logging.With("config", "path", flags.cfgPath).WithError(err).Fatal("Config invalid")
 	}
 
 	feeds := append([]config.Feed{}, cfg.Feeds...)
 	feeds = append(feeds, flags.extraFeeds...)
 	if err := config.ValidateFeeds(feeds, cfg.GoBGP.Global.Config.As); err != nil {
-		log.WithError(err).Fatal("Invalid feed configuration")
+		logging.With("config").WithError(err).Fatal("Feed config invalid")
 	}
 	if flags.refreshRate <= 0 {
-		log.WithField("refresh_interval", flags.refreshRate).Fatal("Refresh timer must be greater than zero")
+		logging.With("config", "refresh_rate", flags.refreshRate).Fatal("Refresh rate invalid")
 	}
 	if flags.checkConfig {
 		fmt.Printf("configuration OK: %d feed(s)\n", len(feeds))
 		return
 	}
-	logStartup(flags.cfgPath, cfg, len(cfg.Feeds), len(flags.extraFeeds), flags.refreshRate, flags.once)
+	if flags.once {
+		logRunStarted(flags.cfgPath, cfg, len(feeds))
+	} else {
+		logStartup(flags.cfgPath, cfg, len(cfg.Feeds), len(flags.extraFeeds), flags.refreshRate)
+	}
 
-	router, err := bgp.New(&cfg.GoBGP, cfg.Limits)
+	router, err := bgp.New(&cfg.GoBGP, cfg.Limits, output)
 	if err != nil {
-		log.WithError(err).Fatal("Failed to start BGP server")
+		logging.With("server").WithError(err).Fatal("BGP server start failed")
 	}
 
 	sigC := make(chan os.Signal, 1)
@@ -185,29 +218,24 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Info("Started blackhole-threats")
 	if err := router.Run(ctx, feeds, flags.refreshRate, sigC, flags.once); err != nil {
 		if stopErr := router.Stop(); stopErr != nil {
-			log.WithError(stopErr).Warn("Failed to stop BGP server cleanly after runtime error")
+			logging.With("server").WithError(stopErr).Warn("BGP server stop failed")
 		}
-		log.WithError(err).Error("Route sync failed")
 		os.Exit(1)
 	}
 
-	if ctx.Err() != nil {
-		select {
-		case sig := <-shutdownSignals:
-			log.WithField("signal", sig.String()).Info("Shutdown requested")
-		default:
-			log.Info("Shutdown requested")
-		}
-	} else if flags.once {
-		log.Info("Completed single refresh cycle")
+	stopping := logging.With("server")
+	select {
+	case sig := <-shutdownSignals:
+		stopping = logging.With("server", "signal", bgp.SignalName(sig))
+	default:
 	}
+	stopping.Info("Stopping")
 
 	if err := router.Stop(); err != nil {
-		log.WithError(err).Warn("Failed to stop BGP server cleanly")
+		logging.With("server").WithError(err).Warn("BGP server stop failed")
 	} else {
-		log.Info("Stopped blackhole-threats")
+		logging.With("server").Info("Stopped")
 	}
 }
