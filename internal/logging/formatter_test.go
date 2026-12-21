@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,6 +116,37 @@ func TestJournalModeUsesPrioritiesAndNoTimestamp(t *testing.T) {
 		if !strings.HasPrefix(stderr.String(), "<4>") {
 			t.Errorf("format %v: stderr = %q, want <4>", format, stderr.String())
 		}
+	}
+}
+
+// A feed URL can carry a password or an API key in its query. Neither may reach the log, in the
+// feed field or in the error text of a failed request, which quotes the URL.
+func TestURLSecretsAreMasked(t *testing.T) {
+	raw := "http://user:hunter2@127.0.0.1:1/drop.txt?key=SECRET&format=json&full"
+	_, err := (&http.Client{Timeout: 5 * time.Second}).Get(raw)
+	if err == nil {
+		t.Fatal("the request to a closed port succeeded")
+	}
+
+	var stderr bytes.Buffer
+	o := NewOutput(Console, Stream{Writer: &bytes.Buffer{}}, Stream{Writer: &stderr})
+	fire(t, o, log.WarnLevel, "Feed failed", With("feed", "feed", RedactURL(raw)).WithError(RedactURLError(fmt.Errorf("read feed: %w", err))))
+
+	out := stderr.String()
+	for _, secret := range []string{"hunter2", "SECRET", "json"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("the log shows %q:\n%s", secret, out)
+		}
+	}
+	if want := "http://user:xxxxx@127.0.0.1:1/drop.txt?key=xxxxx&format=xxxxx&full"; strings.Count(out, want) != 2 {
+		t.Errorf("want %s in the feed field and in the error:\n%s", want, out)
+	}
+
+	if got := RedactURL("https://user:hunter2@example.net:port/drop.txt?key=SECRET"); strings.Contains(got, "hunter2") || strings.Contains(got, "SECRET") {
+		t.Errorf("RedactURL of a URL that doesn't parse = %q, still holding a secret", got)
+	}
+	if got := RedactURL("/var/lib/blackhole-threats/drop.txt"); got != "/var/lib/blackhole-threats/drop.txt" {
+		t.Errorf("RedactURL of a path = %q, want it unchanged", got)
 	}
 }
 

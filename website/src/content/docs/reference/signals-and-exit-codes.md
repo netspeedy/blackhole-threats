@@ -36,9 +36,10 @@ How to send them:
 | 1 | A fatal error: a bad config, an invalid feed, a bad `-log-level` or `-refresh-rate`, GoBGP failing to start, or `Route update failed` |
 | 2 | An unknown flag, a flag value that doesn't parse, or an argument that isn't a flag |
 
-`-once` exits 0 even when feeds fail, because a failed feed is logged and carried over rather than
-treated as an error. A smoke test that needs every feed to work should check the output for
-`Feed failed`, or `failed_feeds` on `Refresh finished`, as well as the exit code.
+`-once` exits 0 even when feeds fail, every one of them included, because a failed feed is logged
+and carried over rather than treated as an error. A smoke test that needs every feed to work
+should check the output for `Feed failed`, or `failed_feeds` and `result=failed` on `Refresh
+finished`, as well as the exit code.
 
 Under systemd, the unit's `Restart=on-failure` starts the daemon again 5 seconds after it exits
 with an error.

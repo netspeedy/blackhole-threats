@@ -99,9 +99,9 @@ func (r Reader) ReadMany(ctx context.Context, feeds ...config.Feed) ReadResult {
 	var failed []string
 	for result := range results {
 		source := result.feed.URL
-		name := DisplayURL(source)
+		name := logging.RedactURL(source)
 		if result.err != nil {
-			logging.With("feed", "feed", name).WithError(redactURLError(result.err)).Warn("Feed failed")
+			logging.With("feed", "feed", name).WithError(logging.RedactURLError(result.err)).Warn("Feed failed")
 			failed = append(failed, source)
 			continue
 		}
@@ -122,7 +122,7 @@ func (r Reader) ReadMany(ctx context.Context, feeds ...config.Feed) ReadResult {
 
 	names := make([]string, len(sources))
 	for i, source := range sources {
-		names[i] = DisplayURL(source)
+		names[i] = logging.RedactURL(source)
 	}
 	// Summarising never merges past the limits, so this shouldn't find anything. It's here so
 	// that nothing shorter than the limits can be announced even if that ever changes.
@@ -155,24 +155,6 @@ func (r Reader) dropShortPrefixes(prefixes []netip.Prefix, key string, value any
 	}
 
 	return kept, dropped
-}
-
-// DisplayURL is a feed's URL as the log shows it, with any password replaced.
-func DisplayURL(source string) string {
-	u, err := url.Parse(source)
-	if err != nil {
-		return source
-	}
-	return u.Redacted()
-}
-
-// redactURLError replaces the password in the URL an HTTP error quotes.
-func redactURLError(err error) error {
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
-		urlErr.URL = DisplayURL(urlErr.URL)
-	}
-	return err
 }
 
 func (r Reader) readOne(ctx context.Context, source string) ([]netip.Prefix, int, error) {

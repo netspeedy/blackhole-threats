@@ -59,6 +59,10 @@ While it fails, its community keeps the routes from the last good refresh, loggi
 `Previous routes kept`, and `Refresh finished` counts it in `failed_feeds`. That's safer than withdrawing them, but it
 also means stale routes stay announced for as long as the feed stays broken.
 
+When every feed fails in the same refresh, the daemon logs `All feeds failed` as an error and the
+refresh ends with `result=failed`. Check the host first: that it can resolve names and reach the
+internet, and that nothing between it and the feeds has started refusing it.
+
 ## A feed reads zero prefixes
 
 A feed that gives no prefixes logs `Feed failed` with an error starting

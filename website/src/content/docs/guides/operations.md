@@ -80,6 +80,9 @@ Warnings and errors go to standard error, which the journal stores at their own 
 
 ## When to look closer
 
+- `All feeds failed`, an error, means none of the feeds could be read, which usually points at
+  the host's network or DNS rather than at the feeds. Every community keeps its routes, but none
+  of them is fresh.
 - The same feed logs `Feed failed` on refresh after refresh. Its community is stuck on old routes
   until it's fixed.
 - `Previous routes kept` keeps appearing for one community.

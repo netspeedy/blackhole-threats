@@ -100,20 +100,23 @@ from the Debian source package logs its upstream version the same way, so `1.2.3
 | `Feed failed` | feed | WARN | `feed`, `error` |
 | `Community prepared` | refresh | INFO | `community`, `feeds`, `read`, `dropped`, `prefixes` |
 | `Previous routes kept` | refresh | WARN | `community`, `feeds`, `failed`, `prefixes` |
+| `All feeds failed` | refresh | ERROR | `feeds`, `error` |
 | `Route update failed` | refresh | ERROR | `error` |
 | `Refresh finished` | refresh | INFO | `result`, `feeds`, `failed_feeds`, `prefixes`, `added`, `removed`, `duration` |
 
 `Refresh requested` comes before a refresh that a signal started, with `signal=SIGUSR1` or
 `signal=SIGHUP`. Each feed logs either `Feed read` or `Feed failed`, and each community then logs
-either `Community prepared` or `Previous routes kept`. Every refresh ends with one `Refresh
-finished`.
+either `Community prepared` or `Previous routes kept`. When every feed failed, `All feeds failed`
+follows. Every refresh ends with one `Refresh finished`.
 
 `Short prefix dropped` comes before a feed's `Feed read`, once for each prefix shorter than the
 limit for its family, with the limit as `min_prefix_length`. The same message is the backstop
 after summarising, with `feeds`, the community's feeds, in place of `feed`; summarising stops at
 the limits, so you shouldn't see that one.
 
-- `feed` is the feed's path or URL, with any password in the URL replaced by `xxxxx`.
+- `feed` is the feed's path or URL. In a URL, the password and the value of every query-string
+  parameter are replaced by `xxxxx`, keeping the parameter names, so a key in the URL never
+  reaches the log. The same goes for a URL quoted in an error, here or in a config error.
 - On `Feed read`, `prefixes` is the number taken from the feed and `dropped` how many of them
   were shorter than the limits and left out.
 - On `Community prepared`, `read` and `dropped` are the same counts for all of the community's
@@ -123,12 +126,13 @@ the limits, so you shouldn't see that one.
   such as `the response was empty`.
 - On `Previous routes kept`, `failed` is how many of the community's feeds failed, and `prefixes`
   how many routes it kept from the previous refresh.
-- On `Refresh finished`, `result` is `success`, or `failed` after `Route update failed`, or
-  `stopped` when the daemon was asked to stop during the refresh. A refresh in which some feeds
-  failed still succeeds, because their communities keep their routes; `failed_feeds` says how
-  many, and is left out when none did. `prefixes` is the number of routes announced afterwards,
-  and is left out when the refresh failed. `added` and `removed` count the routes announced and
-  withdrawn; a route whose communities changed is counted in both.
+- On `Refresh finished`, `result` is `success`, `failed` after `All feeds failed` or `Route update
+  failed`, or `stopped` when the daemon was asked to stop during the refresh. A refresh in which
+  some but not all feeds failed still succeeds, because their communities keep their routes;
+  `failed_feeds` says how many, and is left out when none did. When every feed failed, every
+  community still keeps its routes, but the refresh has failed. `prefixes` is the number of routes
+  announced afterwards, and is left out after `Route update failed`. `added` and `removed` count
+  the routes announced and withdrawn; a route whose communities changed is counted in both.
 
 `Route update failed` means GoBGP refused a route while the daemon was withdrawing or announcing.
 The daemon logs `Refresh finished` with `result=failed`, stops the BGP server and exits with code
@@ -203,7 +207,7 @@ you set with `BLACKHOLE_THREATS_CONF`, and the container exits with code 1.
 | `Starting blackhole-threats`, `Loaded runtime configuration`, `Started blackhole-threats` | The start-up block, or `Run started` with `-once` |
 | `Refresh signal received` | `Refresh requested` |
 | `Parsed threat feed` | `Feed read` |
-| `Failed to read threat feed` (error) | `Feed failed` (warning) |
+| `Failed to read threat feed` (error) | `Feed failed` (warning), then `All feeds failed` (error) when every feed failed |
 | `Dropped prefix shorter than the minimum length` | `Short prefix dropped` |
 | `Prepared community routes` | `Community prepared` |
 | `Keeping previous community routes after feed errors` | `Previous routes kept` |

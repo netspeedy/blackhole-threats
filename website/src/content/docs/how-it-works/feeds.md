@@ -102,7 +102,9 @@ routes, each with its own community.
 
 If any feed in a group fails, the group keeps every route it had after the previous refresh,
 logs `Previous routes kept` with `prefixes` set to how many it kept, and the refresh carries on with the next group. Nothing from the group's other feeds is
-used that time, even the ones that were read. The next refresh tries again from scratch.
+used that time, even the ones that were read. The next refresh tries again from scratch. When
+every feed fails, every group keeps its routes the same way, but the daemon also logs `All feeds
+failed` as an error and counts the refresh as failed.
 
 The routes kept are only the ones from the previous refresh in this run. Right after a start or
 restart there aren't any, so a group whose feed fails then announces nothing until a refresh

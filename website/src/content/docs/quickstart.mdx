@@ -103,8 +103,8 @@ routes announced with community `64520:1200`: `198.51.100.10/32`, `203.0.113.0/2
 :::note
 `-once` doesn't wait for BGP sessions to come up, and it stops the BGP server as soon as the
 refresh finishes, so a peer will usually never see these routes. Treat it as a check of the feeds
-and the route table. It also exits 0 when a feed fails, so look for `Feed failed` in its output
-rather than relying on the exit code.
+and the route table. It also exits 0 when feeds fail, even all of them, so look for `Feed failed`
+in its output rather than relying on the exit code.
 :::
 
 ## Run it for real

@@ -203,11 +203,16 @@ The daemon follows the netspeedy logging standard. As it applies here:
   `state=serving`, the peers up out of configured, the routes announced and the
   last and next refresh. Every refresh ends with exactly one
   `Refresh finished | result=...`, and a failed one logs an ERROR with `error=`
-  first. Results are `success`, `failed` and `stopped`.
+  first. Results are `success`, `failed` and `stopped`. A failed feed is a WARN
+  and the refresh still succeeds, with `failed_feeds`, unless every feed failed:
+  then it logs ERROR `All feeds failed` and ends `result=failed`, though every
+  community keeps its routes and the exit behaviour doesn't change.
 - GoBGP's lines pass through with the `gobgp` component and GoBGP's own text and
   fields (keys lower-cased); only its levels are mapped.
-- No secrets in logs: feed URLs go through `feed.DisplayURL`, and HTTP errors
-  through `redactURLError`.
+- No secrets in logs: every URL the logs print goes through
+  `logging.RedactURL`, which masks the password and every query-string value
+  as `xxxxx` and keeps the parameter names, and every error that can quote one
+  through `logging.RedactURLError`, including the config's feed errors.
 - `internal/logging/formatter_test.go` is the format contract test. Don't add
   tests of wording.
 - The container entrypoint's `log` helper writes the same console shape in POSIX

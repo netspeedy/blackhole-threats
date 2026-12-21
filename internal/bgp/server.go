@@ -2,6 +2,7 @@ package bgp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -31,6 +32,10 @@ type Server struct {
 	// statusInterval is how often Run logs Status, an hour unless a test sets it.
 	statusInterval time.Duration
 }
+
+// errNoFeedRead is why a refresh in which every feed failed has failed. Each community still keeps
+// its previous routes.
+var errNoFeedRead = errors.New("no feed could be read")
 
 type routeState struct {
 	prefix      netip.Prefix
@@ -136,6 +141,9 @@ func (s *Server) refresh(ctx context.Context, feeds []config.Feed, current map[s
 		logging.With("refresh").WithError(err).Error("Route update failed")
 	case ctx.Err() != nil:
 		result = "stopped"
+	case len(feeds) > 0 && failedFeeds == len(feeds):
+		result = "failed"
+		logging.With("refresh", "feeds", len(feeds)).WithError(errNoFeedRead).Error("All feeds failed")
 	}
 
 	summary := []interface{}{"result", result, "feeds", len(feeds)}
