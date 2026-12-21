@@ -173,6 +173,50 @@ automation.
 - Keep file and directory names stable when they are referenced by packaging,
   workflows, or documentation.
 
+## Logging
+
+The daemon follows the netspeedy logging standard. As it applies here:
+
+- `internal/logging` is the one formatter, installed on logrus as a hook. Formats:
+  `console` (the default), `json` and `logfmt`, which stays for anything that
+  parses the output from before 1.2.0. An unknown `-log-format` logs one WARN and
+  falls back to `console`.
+- A console line is `<time> <LEVEL> <component> <message>[ | <fields>]`: UTC to
+  the second, the level padded to 5 and the component to 10. Levels are `DEBUG`,
+  `INFO`, `WARN` and `ERROR`; logrus's panic and fatal print `ERROR`, and trace
+  prints `DEBUG`. Components are `server`, `config`, `feed`, `refresh` and
+  `gobgp`, plus `entrypoint` in the container script. Every line of a multi-line
+  value gets the full prefix.
+- When stdout or stderr is the stream `JOURNAL_STREAM` names (compared by
+  device and inode), every line on it starts with the sd-daemon priority (`<3>`
+  to `<7>`), which journald strips. Console lines also drop the time; JSON and
+  logfmt keep it.
+- INFO and DEBUG go to stdout, WARN and ERROR to stderr, in one write per event
+  under a lock that GoBGP's logger shares.
+- Call sites use `logging.With(component, key, value, ...)`, so fields keep the
+  order given; the error from `WithError` goes last. Messages are short
+  sentence-case event phrases, always worded the same, and field names are
+  snake_case, from the standard's shared list where one fits. Pass durations as
+  `time.Duration` and times as `time.Time`, and let the formatter write them.
+- The daemon starts with `logging.Started`, the headline and settings block;
+  `-once` logs one `Run started` line instead. `Status` is logged hourly with
+  `state=serving`, the peers up out of configured, the routes announced and the
+  last and next refresh. Every refresh ends with exactly one
+  `Refresh finished | result=...`, and a failed one logs an ERROR with `error=`
+  first. Results are `success`, `failed` and `stopped`.
+- GoBGP's lines pass through with the `gobgp` component and GoBGP's own text and
+  fields (keys lower-cased); only its levels are mapped.
+- No secrets in logs: feed URLs go through `feed.DisplayURL`, and HTTP errors
+  through `redactURLError`.
+- `internal/logging/formatter_test.go` is the format contract test. Don't add
+  tests of wording.
+- The container entrypoint's `log` helper writes the same console shape in POSIX
+  `sh`, because the image runs it with `/bin/sh`.
+- When a message or field changes, update `reference/logs.md` and every site
+  page and README section that quotes it, the home page sample in
+  `HomeTop.astro`, and the log greps in Build and Validate's smoke test and the
+  container workflow's bootstrap and signal checks.
+
 ## Versioning, Release, and Packaging Rules
 
 - The default branch is `main`.

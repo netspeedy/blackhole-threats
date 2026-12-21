@@ -35,20 +35,20 @@ daemon won't start if one doesn't.
 
 On each refresh the feeds are grouped by community and the groups are handled one at a time, in
 order of their community value. Within a group, every feed is read at the same time. Each group
-ends with one of two lines: `Prepared community routes` if all of its feeds were read, or
-`Keeping previous community routes after feed errors` if any of them failed.
+ends with one of two lines: `Community prepared` if all of its feeds were read, or
+`Previous routes kept` if any of them failed.
 
 ## What counts as a failure
 
 A feed fails when it can't be read: the file is missing or unreadable, the HTTP request errors or
 times out, the status isn't 200, a text line is longer than 1 MiB, or a JSON feed isn't valid
-JSON or holds something other than objects. Each failure logs `Failed to read threat feed` with
-the feed and the error.
+JSON or holds something other than objects. Each failure logs `Feed failed` as a warning, with the
+feed and the error.
 
 A feed that's read but gives no prefixes fails too. An empty file or response, an HTML error page
 served with a 200, an empty JSON array, a JSON object that wraps its list in another key, and a
-feed whose every prefix is shorter than the limits all give nothing to announce, and `Failed to read threat feed` says
-which it was, such as `error="no prefixes in feed: the response was empty"`. Counting that as a
+feed whose every prefix is shorter than the limits all give nothing to announce, and `Feed failed`
+says which it was, such as `error="no prefixes in feed: the response was empty"`. Counting that as a
 failure keeps the community's routes announced, rather than withdrawing every one of them because
 a provider served a broken page.
 
@@ -58,7 +58,7 @@ withdrawn as they would be for any feed that stopped listing them. Feeds added w
 set it.
 
 A feed that gives a few prefixes where it used to give thousands still succeeds, so watch
-`prefixes_read` on `Parsed threat feed` for a source that suddenly drops.
+`prefixes` on `Feed read` for a source that suddenly drops.
 
 ## Short prefixes
 
@@ -68,8 +68,8 @@ IPv4 and a `/16` for IPv6, and the config's
 [`limits`](/blackhole-threats/reference/configuration/#limits) section changes either one.
 
 A prefix shorter than its limit is dropped as soon as the feed is read. Each one logs
-`Dropped prefix shorter than the minimum length` with the feed, the prefix and the limit, and the
-count goes into `prefixes_dropped` on `Parsed threat feed` and `Prepared community routes`. The
+`Short prefix dropped` with the feed, the prefix and the limit, and the count goes into
+`dropped` on `Feed read` and `Community prepared`. The
 feed itself isn't treated as failed: the rest of its prefixes are used as normal, because failing
 it would keep its old routes announced for as long as that one line stayed in the feed. The
 exception is a feed with nothing left once they're dropped, which
@@ -91,8 +91,7 @@ Merging stops at the limits. Two neighbouring IPv4 `/8`s stay as two `/8`s rathe
 `/7`, which would be shorter than the default limit. The summarised list is checked against the
 limits again before it becomes routes, as a backstop.
 
-`Prepared community routes` logs the count before and after as `prefixes_read` and
-`prefixes_summarized`. A big gap between them is normal for feeds that list many neighbouring
+`Community prepared` logs the count before and after as `read` and `prefixes`. A big gap between them is normal for feeds that list many neighbouring
 addresses.
 
 Summarising only happens inside a group. Two groups that list the same prefix produce one route
@@ -102,8 +101,7 @@ routes, each with its own community.
 ## When a feed fails
 
 If any feed in a group fails, the group keeps every route it had after the previous refresh,
-logs `Keeping previous community routes after feed errors` with `carried_forward` set to how many
-it kept, and the refresh carries on with the next group. Nothing from the group's other feeds is
+logs `Previous routes kept` with `prefixes` set to how many it kept, and the refresh carries on with the next group. Nothing from the group's other feeds is
 used that time, even the ones that were read. The next refresh tries again from scratch.
 
 The routes kept are only the ones from the previous refresh in this run. Right after a start or

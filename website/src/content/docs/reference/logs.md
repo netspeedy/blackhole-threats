@@ -1,128 +1,226 @@
 ---
 title: Log messages
-description: The two log formats and every message blackhole-threats writes, with its level and fields.
+description: The log formats and every message blackhole-threats writes, with its level and fields.
 ---
 
-blackhole-threats logs to standard output, one line per event. Under systemd that goes to the
-journal, and in the container to `docker logs`.
+blackhole-threats writes one line per event. Information and debug lines go to standard output,
+warnings and errors to standard error. Under systemd both go to the journal, and in the container
+to `docker logs`.
+
+:::note[The default changed in 1.2.0]
+Before 1.2.0 the daemon wrote logfmt (`time=... level=info msg="..."`) by default. If something of
+yours parses that, add `-log-format logfmt` to keep the shape, or move it to `-log-format json`.
+The messages and field names changed in the same release in every format, so check what you match
+against the tables on this page; [Messages before 1.2.0](#messages-before-120) maps the old ones
+to the new.
+:::
 
 ## Formats
 
-The default, `-log-format logfmt`, writes the time in UTC, the level and the message, then the
-fields in alphabetical order:
+The default, `-log-format console`, writes the time in UTC, the level, the part of the daemon the
+line comes from, a short message, then the fields:
 
 ```text
-time=2026-11-05T04:38:15Z level=info msg="Prepared community routes" community=64520:1200 feed_count=1 prefixes_dropped=0 prefixes_read=4 prefixes_summarized=3
+2026-12-21T17:43:07Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=3 removed=0 duration=3ms
 ```
 
-A value is quoted, Go style, when it contains a space, a tab, a newline, a quote or an `=`. Levels
-are `panic`, `fatal`, `error`, `warning`, `info`, `debug` and `trace`; note that warnings are
-written `warning` even though the flag value is `warn`.
+The level is `DEBUG`, `INFO`, `WARN` or `ERROR`, and the component is `server`, `config`, `feed`,
+`refresh` or `gobgp`, or `entrypoint` in the container. Both are padded so the columns line up.
+The fields follow ` | ` as `key=value` pairs. A value is quoted only when it holds a space, a
+quote or `=`, with `"` and `\` escaped inside. Durations are written like `850ms`, `39s`, `5m29s`
+or `2h`, and times in RFC 3339 UTC. When a value runs over several lines, every line starts with
+the time, level and component.
 
-`-log-format json` writes one JSON object per line with the same fields, plus `time`, `level` and
-`msg`:
+Under systemd the daemon sees that it's writing to the journal, leaves its own time out, since the
+journal keeps one, and gives each line its priority, so `journalctl -u blackhole-threats -p
+warning` lists only warnings and errors. `journalctl` shows each line from the level onwards.
+
+`-log-format json` writes one JSON object per line: `time`, `level`, `component` and `msg`, then
+the fields in the same order, with numbers as numbers:
 
 ```json
-{"community":"64520:1200","feed_count":1,"level":"info","msg":"Prepared community routes","prefixes_dropped":0,"prefixes_read":4,"prefixes_summarized":3,"time":"2026-11-05T04:38:29Z"}
+{"time":"2026-12-21T17:39:42Z","level":"INFO","component":"refresh","msg":"Refresh finished","result":"success","feeds":2,"failed_feeds":1,"prefixes":3,"added":3,"removed":0,"duration":"0ms"}
 ```
 
-Lines from the embedded GoBGP server have `component=gobgp` and GoBGP's own messages and fields,
-such as `msg="Add a peer configuration" component=gobgp key=198.51.100.1 topic=Peer`. Their
-field names are lower-cased.
+`-log-format logfmt` writes `time`, `level` and `msg`, then every field, `component` included, in
+alphabetical order. Its levels are `debug`, `info`, `warning`, `error` and `fatal`:
+
+```text
+time=2026-12-21T17:39:43Z level=info msg="Refresh finished" added=3 component=refresh duration=1ms failed_feeds=1 feeds=2 prefixes=3 removed=0 result=success
+```
+
+In the journal, JSON and logfmt lines keep their own time and get their priority the same way, so
+`-p warning` works with them too. A `-log-format` the daemon doesn't know logs `Log format unknown`
+as a warning, with `log_format`, and carries on in the console format.
 
 ## Startup
 
-| Message | Level | Fields |
-| --- | --- | --- |
-| `Starting blackhole-threats` | info | `tag_version`, `commit`, `build_date`, `go_version`, `go_os`, `go_arch`, `pid` |
-| `Loaded runtime configuration` | info | `config_path`, `run_mode`, `refresh_interval`, `configured_feeds`, `cli_feeds`, `total_feeds`, `peer_count`, `local_as`, `router_id`, `default_community`, `min_ipv4_prefix_length`, `min_ipv6_prefix_length` |
-| `Started blackhole-threats` | info | |
+The daemon starts with a headline naming its version, then the settings it runs with:
 
-`tag_version` is the release tag the binary was built from, such as `v1.2.3` or `v1.2.3-rc.1`,
-or `unknown` when the build's version isn't a release. A build from the Debian source package is
-stamped with the package's upstream version instead, `1.2.3` or `1.2.3~rc.1`, and logs it as the
-tag it came from, `v1.2.3` or `v1.2.3-rc.1`. `-version` prints the version exactly as it was
-stamped. `run_mode` is `daemon`, or `oneshot` with `-once`. `default_community` is `<local ASN>:666`, or
-`none` when the local ASN is above 65535 and every feed has its own community. `configured_feeds` counts the feeds in
-the file, `cli_feeds` the ones from `-feed`, and `total_feeds` both. `min_ipv4_prefix_length` and
-`min_ipv6_prefix_length` are the limits in force, from the config's `limits` section or the
-defaults of 8 and 16.
+```text
+2026-12-21T17:44:54Z INFO  server     blackhole-threats 1.2.0 started
+2026-12-21T17:44:54Z INFO  server       Config:        lab.yaml
+2026-12-21T17:44:54Z INFO  server       Feeds:         1
+2026-12-21T17:44:54Z INFO  server       Refresh:       every 2h
+2026-12-21T17:44:54Z INFO  server       Local AS:      64520
+2026-12-21T17:44:54Z INFO  server       Router ID:     198.51.100.10
+2026-12-21T17:44:54Z INFO  server       Peers:         198.51.100.1
+2026-12-21T17:44:54Z INFO  server       Community:     64520:666 for feeds without their own
+2026-12-21T17:44:54Z INFO  server       Min IPv4:      /8
+2026-12-21T17:44:54Z INFO  server       Min IPv6:      /16
+2026-12-21T17:44:54Z INFO  server       Commit:        bc0da6a
+2026-12-21T17:44:54Z INFO  server       Built:         2026-12-21T17:44:52Z
+2026-12-21T17:44:54Z INFO  server       Go:            go1.27.5 darwin/arm64
+```
+
+It's one event, so JSON writes it as one object, with the settings as `config`, `feeds`,
+`refresh`, `local_as`, `router_id`, `peers` (a list), `default_community`,
+`min_ipv4_prefix_length`, `min_ipv6_prefix_length`, `commit`, `built` and `go`. `Feeds` counts
+the feeds in the file and the `-feed` flags together, and says how many came from `-feed`.
+`Community` is the default for feeds without one, `<local ASN>:666`, or `none` when the local ASN
+is above 65535 and every feed has its own. `Min IPv4` and `Min IPv6` are the limits in force,
+from the config's `limits` section or the defaults of 8 and 16.
+
+With `-once` the daemon logs a single `Run started` line instead, with `version`, `commit`,
+`config`, `feeds`, `peers` (how many), `local_as`, `router_id`, `default_community`,
+`min_ipv4_prefix_length` and `min_ipv6_prefix_length`.
+
+The version is the release the binary was built from, such as `1.2.3` or `1.2.3-rc.1`. A build
+from the Debian source package logs its upstream version the same way, so `1.2.3~rc.1` shows as
+`1.2.3-rc.1`. A build that isn't from a release logs the version it was built with, or its commit.
+`-version` prints the version exactly as it was stamped.
 
 ## Each refresh
 
-| Message | Level | Fields |
-| --- | --- | --- |
-| `Refresh signal received` | info | `signal` |
-| `Dropped prefix shorter than the minimum length` | warning | `source`, `prefix`, `min_prefix_length` |
-| `Parsed threat feed` | info | `source`, `prefixes_read`, `prefixes_dropped` |
-| `Failed to read threat feed` | error | `source`, `error` |
-| `Prepared community routes` | info | `community`, `feed_count`, `prefixes_read`, `prefixes_dropped`, `prefixes_summarized` |
-| `Keeping previous community routes after feed errors` | warning | `community`, `feed_count`, `failed_feed_count`, `failed_feeds`, `carried_forward` |
-| `Refresh completed` | info | `announced`, `withdrawn`, `active_routes`, `duration_ms` |
+| Message | Component | Level | Fields |
+| --- | --- | --- | --- |
+| `Refresh requested` | refresh | INFO | `signal` |
+| `Short prefix dropped` | feed | WARN | `feed`, `prefix`, `min_prefix_length` |
+| `Feed read` | feed | INFO | `feed`, `prefixes`, `dropped` |
+| `Feed failed` | feed | WARN | `feed`, `error` |
+| `Community prepared` | refresh | INFO | `community`, `feeds`, `read`, `dropped`, `prefixes` |
+| `Previous routes kept` | refresh | WARN | `community`, `feeds`, `failed`, `prefixes` |
+| `Route update failed` | refresh | ERROR | `error` |
+| `Refresh finished` | refresh | INFO | `result`, `feeds`, `failed_feeds`, `prefixes`, `added`, `removed`, `duration` |
 
-`Refresh signal received` comes before a refresh that a signal started, with
-`signal="user defined signal 1"` for `SIGUSR1` or `signal=hangup` for `SIGHUP`. Each feed logs either `Parsed threat feed` or
-`Failed to read threat feed`, and each community then logs either `Prepared community routes`
-or `Keeping previous community routes after feed errors`.
+`Refresh requested` comes before a refresh that a signal started, with `signal=SIGUSR1` or
+`signal=SIGHUP`. Each feed logs either `Feed read` or `Feed failed`, and each community then logs
+either `Community prepared` or `Previous routes kept`. Every refresh ends with one `Refresh
+finished`.
 
-`Dropped prefix shorter than the minimum length` comes before a feed's `Parsed threat feed`, once
-for each prefix shorter than the limit for its family, with the limit as `min_prefix_length`.
-The same message is the backstop after summarising, with `sources`, the community's feeds, in
-place of `source`; summarising stops at the limits, so you shouldn't see that one.
+`Short prefix dropped` comes before a feed's `Feed read`, once for each prefix shorter than the
+limit for its family, with the limit as `min_prefix_length`. The same message is the backstop
+after summarising, with `feeds`, the community's feeds, in place of `feed`; summarising stops at
+the limits, so you shouldn't see that one.
 
-- `prefixes_read` is the number of prefixes taken from a feed, or from all of a community's
-  feeds, before summarising; `prefixes_dropped` is how many of them were shorter than the limits
-  and left out; `prefixes_summarized` is how many routes the community comes to after.
-- `Failed to read threat feed`'s `error` is why: a file or HTTP error, a status other than 200, a
-  line over 1 MiB, JSON that doesn't parse, or `no prefixes in feed:` followed by what was read
-  instead, such as `the response was empty`.
-- `failed_feeds` lists the sources that failed, and `carried_forward` how many routes the community
-  kept from the previous refresh.
-- `announced` and `withdrawn` count the routes sent to GoBGP this refresh, `active_routes` the
-  routes in the table afterwards, and `duration_ms` how long the refresh took.
+- `feed` is the feed's path or URL, with any password in the URL replaced by `xxxxx`.
+- On `Feed read`, `prefixes` is the number taken from the feed and `dropped` how many of them
+  were shorter than the limits and left out.
+- On `Community prepared`, `read` and `dropped` are the same counts for all of the community's
+  feeds together, and `prefixes` is how many routes the community comes to after summarising.
+- `Feed failed`'s `error` is why: a file or HTTP error, a status other than 200, a line over
+  1 MiB, JSON that doesn't parse, or `no prefixes in feed:` followed by what was read instead,
+  such as `the response was empty`.
+- On `Previous routes kept`, `failed` is how many of the community's feeds failed, and `prefixes`
+  how many routes it kept from the previous refresh.
+- On `Refresh finished`, `result` is `success`, or `failed` after `Route update failed`, or
+  `stopped` when the daemon was asked to stop during the refresh. A refresh in which some feeds
+  failed still succeeds, because their communities keep their routes; `failed_feeds` says how
+  many, and is left out when none did. `prefixes` is the number of routes announced afterwards,
+  and is left out when the refresh failed. `added` and `removed` count the routes announced and
+  withdrawn; a route whose communities changed is counted in both.
+
+`Route update failed` means GoBGP refused a route while the daemon was withdrawing or announcing.
+The daemon logs `Refresh finished` with `result=failed`, stops the BGP server and exits with code
+1.
+
+## While it runs
+
+Every hour the daemon logs `Status`, so a quiet log still shows it's alive:
+
+```text
+2026-12-21T17:39:57Z INFO  server     Status | state=serving peers=0/1 prefixes=1 last_refresh=2026-12-21T17:39:56Z next_refresh=2026-12-21T19:39:56Z
+```
+
+`peers` is how many neighbors have an established session out of how many are configured (this
+one is from a lab with no router to talk to),
+`prefixes` the routes announced, and `last_refresh` and `next_refresh` when the last refresh
+finished and when the next is due. If the peer list can't be read, `Peer list failed` comes first
+as a warning, with `error`. `-once` doesn't log `Status`.
+
+Lines from the embedded GoBGP server have the component `gobgp` and GoBGP's own messages and
+fields, with the field names lower-cased, such as `Add a peer configuration | key=198.51.100.1
+topic=Peer`. `Peer Up` and `Peer Down` name the neighbor in `key`. GoBGP's own levels map onto
+these: its fatal and panic lines are `ERROR`, and its trace lines `DEBUG`.
 
 ## Stopping
 
-| Message | Level | Fields |
-| --- | --- | --- |
-| `Shutdown requested` | info | `signal`, when it's known |
-| `Completed single refresh cycle` | info | |
-| `Stopped blackhole-threats` | info | |
-| `Failed to stop BGP server cleanly` | warning | `error` |
-| `Route sync failed` | error | `error` |
-| `Failed to stop BGP server cleanly after runtime error` | warning | `error` |
+| Message | Component | Level | Fields |
+| --- | --- | --- | --- |
+| `Stopping` | server | INFO | `signal`, when there is one |
+| `Stopped` | server | INFO | |
+| `BGP server stop failed` | server | WARN | `error` |
 
-`Shutdown requested` follows `SIGINT` or `SIGTERM`, with `signal=interrupt` or
-`signal=terminated`. `-once` logs `Completed single refresh cycle` instead. `Route sync failed`
-means GoBGP refused a route while the daemon was withdrawing or announcing; the daemon exits with
-code 1 after it.
+`Stopping` follows `SIGINT` or `SIGTERM`, with `signal=SIGINT` or `signal=SIGTERM`, and comes
+without a signal when a `-once` run has finished its refresh. `BGP server stop failed` takes the
+place of `Stopped`.
 
-## Fatal errors
+## Errors that stop it
 
 Each of these is the last line before the daemon exits with code 1.
 
-| Message | Fields | Cause |
-| --- | --- | --- |
-| `Invalid log format` | `log_format`, `error` | `-log-format` isn't `logfmt` or `json` |
-| `Invalid log level` | `log_level`, `error` | `-log-level` isn't a level |
-| `Failed to load configuration` | `error` | The file can't be read or decoded, has an unknown key, a bad community or a bad neighbor port |
-| `Invalid configuration` | `error` | The ASN is 0, the router ID isn't IPv4, a limit is out of range, or a feed in the file is invalid or, with a 4-byte local ASN, has no community |
-| `Invalid feed configuration` | `error` | A `-feed` value is invalid, or the local ASN is a 4-byte one, which leaves `-feed` without a community |
-| `Refresh timer must be greater than zero` | `refresh_interval` | `-refresh-rate` is 0 or negative |
-| `Failed to start BGP server` | `error` | GoBGP couldn't start with the `gobgp` block |
+| Message | Component | Fields | Cause |
+| --- | --- | --- | --- |
+| `Log level invalid` | config | `log_level`, `error` | `-log-level` isn't a level |
+| `Config load failed` | config | `path`, `error` | The file can't be read or decoded, has an unknown key, a bad community or a bad neighbor port |
+| `Config invalid` | config | `path`, `error` | The ASN is 0, the router ID isn't IPv4, a limit is out of range, or a feed in the file is invalid or, with a 4-byte local ASN, has no community |
+| `Feed config invalid` | config | `error` | A `-feed` value is invalid, or the local ASN is a 4-byte one, which leaves `-feed` without a community |
+| `Refresh rate invalid` | config | `refresh_rate` | `-refresh-rate` is 0 or negative |
+| `BGP server start failed` | server | `error` | GoBGP couldn't start with the `gobgp` block |
 
-GoBGP can also stop the daemon with a fatal line of its own, marked `component=gobgp`, for
+GoBGP can also stop the daemon with an `ERROR` line of its own, from the `gobgp` component, for
 example when it can't listen on its port.
 
 ## Container entrypoint
 
-The container's entrypoint logs these before the daemon starts, in the same logfmt shape but with
-every field value quoted:
+The container's entrypoint logs these before the daemon starts. They're always in the console
+format, because the entrypoint runs before the daemon reads `-log-format`.
 
-| Message | Level | Fields |
-| --- | --- | --- |
-| `Creating default configuration file` | info | `config_path` |
-| `Created default configuration file` | info | `config_path` |
-| `Configuration file not found` | error | `config_path` |
+| Message | Component | Level | Fields |
+| --- | --- | --- | --- |
+| `Config missing` | entrypoint | INFO | `path` |
+| `Default config written` | entrypoint | INFO | `path` |
+| `Config missing` | entrypoint | ERROR | `path` |
 
-After `Configuration file not found` the container exits with code 1.
+At `INFO`, `Config missing` means the entrypoint is about to write the placeholder config to the
+default path, and `Default config written` follows. At `ERROR` the config is missing from a path
+you set with `BLACKHOLE_THREATS_CONF`, and the container exits with code 1.
+
+## Messages before 1.2.0
+
+| Before 1.2.0 | Now |
+| --- | --- |
+| `Starting blackhole-threats`, `Loaded runtime configuration`, `Started blackhole-threats` | The start-up block, or `Run started` with `-once` |
+| `Refresh signal received` | `Refresh requested` |
+| `Parsed threat feed` | `Feed read` |
+| `Failed to read threat feed` (error) | `Feed failed` (warning) |
+| `Dropped prefix shorter than the minimum length` | `Short prefix dropped` |
+| `Prepared community routes` | `Community prepared` |
+| `Keeping previous community routes after feed errors` | `Previous routes kept` |
+| `Refresh completed` | `Refresh finished` |
+| `Route sync failed` | `Route update failed`, then `Refresh finished` with `result=failed` |
+| `Shutdown requested` | `Stopping` |
+| `Completed single refresh cycle` | `Stopping`, with no signal |
+| `Stopped blackhole-threats` | `Stopped` |
+| `Failed to stop BGP server cleanly` | `BGP server stop failed` |
+| `Invalid log format` (fatal) | `Log format unknown` (warning, and the daemon carries on) |
+| `Invalid log level`, `Failed to load configuration`, `Invalid configuration`, `Invalid feed configuration`, `Refresh timer must be greater than zero`, `Failed to start BGP server` | `Log level invalid`, `Config load failed`, `Config invalid`, `Feed config invalid`, `Refresh rate invalid`, `BGP server start failed` |
+| `Creating default configuration file`, `Created default configuration file`, `Configuration file not found` | `Config missing`, `Default config written`, `Config missing` (error) |
+
+The fields were renamed too: `source` is now `feed`, `prefixes_read` is `prefixes` on a feed and
+`read` on a community, `prefixes_dropped` is `dropped`, `prefixes_summarized` is `prefixes`,
+`feed_count` is `feeds`, `failed_feed_count` is `failed`, `carried_forward` is `prefixes`,
+`announced` is `added`, `withdrawn` is `removed`, `active_routes` is `prefixes`, `duration_ms` is
+`duration` with its unit, and `tag_version` is `version`, without the `v`. `failed_feeds` on the
+old warning listed the feeds; each one now has its own `Feed failed`. Signals are named
+`SIGUSR1`, `SIGHUP`, `SIGINT` and `SIGTERM`.

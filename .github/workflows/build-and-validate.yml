@@ -152,8 +152,8 @@ jobs:
           EOF
           ./dist/blackhole-threats -conf /tmp/blackhole-threats-smoke.yaml -once
           ./dist/blackhole-threats -conf /tmp/blackhole-threats-smoke.yaml -once -log-format json > /tmp/blackhole-threats-json.log
-          grep -F '"msg":"Starting blackhole-threats"' /tmp/blackhole-threats-json.log
-          grep -F '"tag_version":' /tmp/blackhole-threats-json.log
+          grep -F '"msg":"Run started"' /tmp/blackhole-threats-json.log
+          grep -F '"version":' /tmp/blackhole-threats-json.log
 
   packaging:
     name: Validate Debian Package

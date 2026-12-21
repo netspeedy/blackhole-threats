@@ -54,7 +54,7 @@ func TestBuildRouteTableKeepsPreviousCommunityOnFeedFailure(t *testing.T) {
 		},
 	}
 
-	next := server.buildRouteTable(context.Background(), []config.Feed{
+	next, _ := server.buildRouteTable(context.Background(), []config.Feed{
 		{URL: "https://feeds.example.net/default.txt"},
 		{URL: "https://feeds.example.net/other.txt", Community: otherCommunity},
 	}, previous)
@@ -115,7 +115,7 @@ func TestBuildRouteTableCarriesForwardAnEmptyFeed(t *testing.T) {
 		},
 	}
 
-	next := server.buildRouteTable(context.Background(), []config.Feed{{URL: source, Community: community}}, previous)
+	next, _ := server.buildRouteTable(context.Background(), []config.Feed{{URL: source, Community: community}}, previous)
 	carried, ok := next["198.51.100.0/24"]
 	if !ok || !slices.Equal(carried.communities, []config.Community{community}) {
 		t.Fatalf("buildRouteTable() = %v, want 198.51.100.0/24 carried forward with %s", next, community)
@@ -132,7 +132,7 @@ func TestBuildRouteTableAnnouncesNothingForAnEmptyFeedOnTheFirstRefresh(t *testi
 	}
 
 	server := &Server{asn: 64512, feeds: feed.Reader{}}
-	next := server.buildRouteTable(context.Background(), []config.Feed{{URL: source}}, map[string]routeState{})
+	next, _ := server.buildRouteTable(context.Background(), []config.Feed{{URL: source}}, map[string]routeState{})
 	if len(next) != 0 {
 		t.Fatalf("buildRouteTable() = %v, want no routes", next)
 	}
@@ -157,7 +157,7 @@ func TestBuildRouteTableWithdrawsAnEmptyFeedThatAllowsIt(t *testing.T) {
 		},
 	}
 
-	next := server.buildRouteTable(context.Background(), []config.Feed{{URL: source, Community: community, AllowEmpty: true}}, previous)
+	next, _ := server.buildRouteTable(context.Background(), []config.Feed{{URL: source, Community: community, AllowEmpty: true}}, previous)
 	if len(next) != 0 {
 		t.Fatalf("buildRouteTable() = %v, want the community's routes withdrawn", next)
 	}

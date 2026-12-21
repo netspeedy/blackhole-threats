@@ -18,9 +18,8 @@ import (
 	"sync"
 	"time"
 
-	log "github.com/sirupsen/logrus"
-
 	"github.com/netspeedy/blackhole-threats/internal/config"
+	"github.com/netspeedy/blackhole-threats/internal/logging"
 )
 
 var ErrUnhandledScheme = errors.New("unhandled scheme")
@@ -100,16 +99,17 @@ func (r Reader) ReadMany(ctx context.Context, feeds ...config.Feed) ReadResult {
 	var failed []string
 	for result := range results {
 		source := result.feed.URL
+		name := DisplayURL(source)
 		if result.err != nil {
-			log.WithField("source", source).WithError(result.err).Error("Failed to read threat feed")
+			logging.With("feed", "feed", name).WithError(redactURLError(result.err)).Warn("Feed failed")
 			failed = append(failed, source)
 			continue
 		}
 
-		kept, short := r.dropShortPrefixes(result.prefixes, log.Fields{"source": source})
+		kept, short := r.dropShortPrefixes(result.prefixes, "feed", name)
 		if len(kept) == 0 && short > 0 && !result.feed.AllowEmpty {
 			err := fmt.Errorf("%w: all %d were shorter than the limits", ErrNoPrefixes, short)
-			log.WithField("source", source).WithError(err).Error("Failed to read threat feed")
+			logging.With("feed", "feed", name).WithError(err).Warn("Feed failed")
 			failed = append(failed, source)
 			continue
 		}
@@ -117,16 +117,16 @@ func (r Reader) ReadMany(ctx context.Context, feeds ...config.Feed) ReadResult {
 		prefixes = append(prefixes, kept...)
 		total += result.count
 		dropped += short
-		log.WithFields(log.Fields{
-			"source":           source,
-			"prefixes_read":    result.count,
-			"prefixes_dropped": short,
-		}).Info("Parsed threat feed")
+		logging.With("feed", "feed", name, "prefixes", result.count, "dropped", short).Info("Feed read")
 	}
 
+	names := make([]string, len(sources))
+	for i, source := range sources {
+		names[i] = DisplayURL(source)
+	}
 	// Summarising never merges past the limits, so this shouldn't find anything. It's here so
 	// that nothing shorter than the limits can be announced even if that ever changes.
-	summarized, short := r.dropShortPrefixes(summarizePrefixes(prefixes, r.Limits), log.Fields{"sources": sources})
+	summarized, short := r.dropShortPrefixes(summarizePrefixes(prefixes, r.Limits), "feeds", names)
 	dropped += short
 
 	return ReadResult{
@@ -138,9 +138,9 @@ func (r Reader) ReadMany(ctx context.Context, feeds ...config.Feed) ReadResult {
 }
 
 // dropShortPrefixes returns the prefixes that are at least as long as the limit for their address
-// family, and how many it left out. Each one left out is logged with fields, which say where it
-// came from.
-func (r Reader) dropShortPrefixes(prefixes []netip.Prefix, fields log.Fields) ([]netip.Prefix, int) {
+// family, and how many it left out. Each one left out is logged with key and value, which say
+// where it came from.
+func (r Reader) dropShortPrefixes(prefixes []netip.Prefix, key string, value any) ([]netip.Prefix, int) {
 	kept := make([]netip.Prefix, 0, len(prefixes))
 	dropped := 0
 	for _, prefix := range prefixes {
@@ -151,13 +151,28 @@ func (r Reader) dropShortPrefixes(prefixes []netip.Prefix, fields log.Fields) ([
 		}
 
 		dropped++
-		log.WithFields(fields).WithFields(log.Fields{
-			"prefix":            prefix.String(),
-			"min_prefix_length": limit,
-		}).Warn("Dropped prefix shorter than the minimum length")
+		logging.With("feed", key, value, "prefix", prefix.String(), "min_prefix_length", limit).Warn("Short prefix dropped")
 	}
 
 	return kept, dropped
+}
+
+// DisplayURL is a feed's URL as the log shows it, with any password replaced.
+func DisplayURL(source string) string {
+	u, err := url.Parse(source)
+	if err != nil {
+		return source
+	}
+	return u.Redacted()
+}
+
+// redactURLError replaces the password in the URL an HTTP error quotes.
+func redactURLError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		urlErr.URL = DisplayURL(urlErr.URL)
+	}
+	return err
 }
 
 func (r Reader) readOne(ctx context.Context, source string) ([]netip.Prefix, int, error) {

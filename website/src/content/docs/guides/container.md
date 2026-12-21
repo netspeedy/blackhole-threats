@@ -58,7 +58,7 @@ placeholder, put your config there before the first run.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `BLACKHOLE_THREATS_CONF` | `/config/blackhole-threats.yaml` | The config file to run with. If you point it anywhere else and the file isn't there, the container logs `Configuration file not found` and exits instead of writing a placeholder. |
+| `BLACKHOLE_THREATS_CONF` | `/config/blackhole-threats.yaml` | The config file to run with. If you point it anywhere else and the file isn't there, the container logs `Config missing` as an error and exits instead of writing a placeholder. |
 | `BLACKHOLE_THREATS_EXTRA_OPTS` | empty | More flags, separated by spaces, added after `-conf` and before any [given after the image name](#flags-after-the-image-name). |
 
 For example, JSON logs, debug output and a 15 minute refresh:
@@ -114,9 +114,9 @@ has refreshed. To read the feeds now without restarting, send it `SIGUSR1`:
 docker kill --signal=SIGUSR1 blackhole-threats
 ```
 
-The daemon logs `Refresh signal received`, refreshes and carries on running, with its BGP
-sessions up. `--signal=SIGHUP` does the same. `docker stop` sends it `SIGTERM`, and it logs `Shutdown requested` and
-`Stopped blackhole-threats` on the way out and exits 0.
+The daemon logs `Refresh requested`, refreshes and carries on running, with its BGP sessions up.
+`--signal=SIGHUP` does the same. `docker stop` sends it `SIGTERM`, and it logs `Stopping` and
+`Stopped` on the way out and exits 0.
 
 The entrypoint script hands over to the daemon with `exec`, which is what makes the daemon the
 container's process 1 and lets these signals reach it. Older images ran the daemon under
@@ -132,5 +132,5 @@ docker exec blackhole-threats sh -c \
 docker logs -f blackhole-threats
 ```
 
-shows the entrypoint's lines and then the daemon's. [Log messages](/blackhole-threats/reference/logs/)
-lists them.
+shows the entrypoint's lines and then the daemon's, warnings and errors included, since `docker
+logs` merges the two streams. [Log messages](/blackhole-threats/reference/logs/) lists them.

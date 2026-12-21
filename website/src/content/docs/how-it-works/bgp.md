@@ -68,14 +68,14 @@ Each refresh ends by comparing the new route table with the one it announced las
 - a prefix whose communities changed is withdrawn and announced again with the new set
 - a new prefix is announced
 
-Withdrawals go first, then announcements. `Refresh completed` counts both, along with the number
-of routes now in the table:
+Withdrawals go first, then announcements. `Refresh finished` counts both, as `removed` and
+`added`, along with the number of routes now in the table:
 
 ```text
-time=2026-11-05T04:40:51Z level=info msg="Refresh completed" active_routes=3 announced=1 duration_ms=0 withdrawn=1
+2026-12-21T17:45:22Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=1 removed=1 duration=2ms
 ```
 
-A route only changes when the feeds change, so a quiet refresh logs `announced=0 withdrawn=0`.
+A route only changes when the feeds change, so a quiet refresh logs `added=0 removed=0`.
 
 ## When the daemon stops
 

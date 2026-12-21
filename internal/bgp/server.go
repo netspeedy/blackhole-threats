@@ -2,10 +2,12 @@ package bgp
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
 	"slices"
 	"sort"
+	"syscall"
 	"time"
 
 	"github.com/golang/protobuf/ptypes/any"
@@ -26,6 +28,8 @@ type Server struct {
 	asn      uint32
 	routerID string
 	feeds    feedReader
+	// statusInterval is how often Run logs Status, an hour unless a test sets it.
+	statusInterval time.Duration
 }
 
 type routeState struct {
@@ -37,11 +41,11 @@ type feedReader interface {
 	ReadMany(ctx context.Context, feeds ...config.Feed) feed.ReadResult
 }
 
-// New starts the embedded GoBGP server with configSet. Feeds are read with limits applied, so
-// nothing shorter than them is announced.
-func New(configSet *oc.BgpConfigSet, limits config.Limits) (*Server, error) {
+// New starts the embedded GoBGP server with configSet, logging through output. Feeds are read
+// with limits applied, so nothing shorter than them is announced.
+func New(configSet *oc.BgpConfigSet, limits config.Limits, output *logging.Output) (*Server, error) {
 	bgpServer := server.NewBgpServer(
-		server.LoggerOption(logging.NewGoBGPLogger(log.StandardLogger().GetLevel(), log.StandardLogger().Formatter)),
+		server.LoggerOption(logging.NewGoBGPLogger(log.StandardLogger().GetLevel(), output)),
 	)
 	go bgpServer.Serve()
 
@@ -61,42 +65,43 @@ func (s *Server) Run(ctx context.Context, feeds []config.Feed, refreshInterval t
 	// main has already checked this, but a feed that ends up with no community must never reach
 	// buildRouteTable, so check again rather than rely on it.
 	if err := config.ValidateFeeds(feeds, s.asn); err != nil {
+		logging.With("config").WithError(err).Error("Feed config invalid")
 		return err
 	}
 
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 
+	var status <-chan time.Time
+	if !runOnce {
+		interval := s.statusInterval
+		if interval <= 0 {
+			interval = time.Hour
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		status = ticker.C
+	}
+
 	current := map[string]routeState{}
+	var lastRefresh, nextRefresh time.Time
 	for {
 		select {
 		case <-timer.C:
-			started := time.Now()
-			next := s.buildRouteTable(ctx, feeds, current)
-
-			withdrawn, err := s.withdrawStale(current, next)
+			next, err := s.refresh(ctx, feeds, current)
 			if err != nil {
 				return err
 			}
-			announced, err := s.announceFresh(current, next)
-			if err != nil {
-				return err
-			}
-
-			log.WithFields(log.Fields{
-				"announced":     announced,
-				"withdrawn":     withdrawn,
-				"active_routes": len(next),
-				"duration_ms":   time.Since(started).Milliseconds(),
-			}).Info("Refresh completed")
 
 			current = next
+			lastRefresh = time.Now()
 			if runOnce {
 				return nil
 			}
 			timer.Reset(refreshInterval)
+			nextRefresh = lastRefresh.Add(refreshInterval)
 		case sig := <-refreshSignals:
-			log.WithField("signal", sig.String()).Info("Refresh signal received")
+			logging.With("refresh", "signal", SignalName(sig)).Info("Refresh requested")
 			if !timer.Stop() {
 				select {
 				case <-timer.C:
@@ -104,13 +109,100 @@ func (s *Server) Run(ctx context.Context, feeds []config.Feed, refreshInterval t
 				}
 			}
 			timer.Reset(0)
+		case <-status:
+			s.logStatus(len(current), lastRefresh, nextRefresh)
 		case <-ctx.Done():
 			return nil
 		}
 	}
 }
 
-func (s *Server) buildRouteTable(ctx context.Context, feeds []config.Feed, previous map[string]routeState) map[string]routeState {
+// refresh reads the feeds, brings GoBGP's routes into line with them and returns the new route
+// table. It logs one Refresh finished line whatever happens.
+func (s *Server) refresh(ctx context.Context, feeds []config.Feed, current map[string]routeState) (map[string]routeState, error) {
+	started := time.Now()
+	next, failedFeeds := s.buildRouteTable(ctx, feeds, current)
+
+	withdrawn, err := s.withdrawStale(current, next)
+	announced := 0
+	if err == nil {
+		announced, err = s.announceFresh(current, next)
+	}
+
+	result := "success"
+	switch {
+	case err != nil:
+		result = "failed"
+		logging.With("refresh").WithError(err).Error("Route update failed")
+	case ctx.Err() != nil:
+		result = "stopped"
+	}
+
+	summary := []interface{}{"result", result, "feeds", len(feeds)}
+	if failedFeeds > 0 {
+		summary = append(summary, "failed_feeds", failedFeeds)
+	}
+	if err == nil {
+		summary = append(summary, "prefixes", len(next))
+	}
+	summary = append(summary, "added", announced, "removed", withdrawn, "duration", time.Since(started))
+	logging.With("refresh", summary...).Info("Refresh finished")
+
+	return next, err
+}
+
+func (s *Server) logStatus(prefixes int, lastRefresh, nextRefresh time.Time) {
+	up, configured, err := s.peerCounts()
+	if err != nil {
+		logging.With("server").WithError(err).Warn("Peer list failed")
+	}
+	logging.With("server",
+		"state", "serving",
+		"peers", fmt.Sprintf("%d/%d", up, configured),
+		"prefixes", prefixes,
+		"last_refresh", timeOrNever(lastRefresh),
+		"next_refresh", timeOrNever(nextRefresh),
+	).Info("Status")
+}
+
+// peerCounts returns how many of GoBGP's neighbors have an established session, and how many
+// there are.
+func (s *Server) peerCounts() (up, configured int, err error) {
+	err = s.server.ListPeer(context.Background(), &api.ListPeerRequest{}, func(peer *api.Peer) {
+		configured++
+		if peer.GetState().GetSessionState() == api.PeerState_ESTABLISHED {
+			up++
+		}
+	})
+	return up, configured, err
+}
+
+func timeOrNever(t time.Time) interface{} {
+	if t.IsZero() {
+		return "never"
+	}
+	return t
+}
+
+// SignalName is the usual name of a signal blackhole-threats handles, such as SIGHUP.
+func SignalName(sig os.Signal) string {
+	switch sig {
+	case syscall.SIGUSR1:
+		return "SIGUSR1"
+	case syscall.SIGHUP:
+		return "SIGHUP"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	case os.Interrupt:
+		return "SIGINT"
+	default:
+		return sig.String()
+	}
+}
+
+// buildRouteTable returns the routes the feeds give, with a community whose feeds didn't all read
+// keeping its previous routes, and how many feeds failed.
+func (s *Server) buildRouteTable(ctx context.Context, feeds []config.Feed, previous map[string]routeState) (map[string]routeState, int) {
 	defaultCommunity, _ := config.DefaultCommunity(s.asn)
 	grouped := map[config.Community][]config.Feed{}
 	for _, source := range feeds {
@@ -129,29 +221,30 @@ func (s *Server) buildRouteTable(ctx context.Context, feeds []config.Feed, previ
 	sort.Slice(communities, func(i, j int) bool { return communities[i] < communities[j] })
 
 	routes := map[string]routeState{}
+	failedFeeds := 0
 	for _, community := range communities {
 		sources := grouped[community]
 		result := s.feeds.ReadMany(ctx, sources...)
 
 		if len(result.FailedSources) > 0 {
+			failedFeeds += len(result.FailedSources)
 			carried := carryForwardCommunityRoutes(routes, previous, community)
-			log.WithFields(log.Fields{
-				"community":         community.String(),
-				"feed_count":        len(sources),
-				"failed_feed_count": len(result.FailedSources),
-				"failed_feeds":      result.FailedSources,
-				"carried_forward":   carried,
-			}).Warn("Keeping previous community routes after feed errors")
+			logging.With("refresh",
+				"community", community.String(),
+				"feeds", len(sources),
+				"failed", len(result.FailedSources),
+				"prefixes", carried,
+			).Warn("Previous routes kept")
 			continue
 		}
 
-		log.WithFields(log.Fields{
-			"community":           community.String(),
-			"feed_count":          len(sources),
-			"prefixes_read":       result.Count,
-			"prefixes_dropped":    result.Dropped,
-			"prefixes_summarized": len(result.Prefixes),
-		}).Info("Prepared community routes")
+		logging.With("refresh",
+			"community", community.String(),
+			"feeds", len(sources),
+			"read", result.Count,
+			"dropped", result.Dropped,
+			"prefixes", len(result.Prefixes),
+		).Info("Community prepared")
 
 		for _, prefix := range result.Prefixes {
 			key := prefix.String()
@@ -167,7 +260,7 @@ func (s *Server) buildRouteTable(ctx context.Context, feeds []config.Feed, previ
 		routes[key] = state
 	}
 
-	return routes
+	return routes, failedFeeds
 }
 
 func carryForwardCommunityRoutes(next, previous map[string]routeState, community config.Community) int {

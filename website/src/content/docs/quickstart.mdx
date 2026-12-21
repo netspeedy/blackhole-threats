@@ -67,7 +67,7 @@ blackhole-threats -conf lab.yaml -check-config
 configuration OK: 1 feed(s)
 ```
 
-Anything it doesn't like stops it with exit code 1 and a `level=fatal` line saying what's wrong.
+Anything it doesn't like stops it with exit code 1 and an `ERROR` line saying what's wrong.
 The YAML is decoded strictly, so a misspelt key is an error rather than something silently
 ignored.
 
@@ -80,34 +80,31 @@ blackhole-threats -conf lab.yaml -once
 ```
 
 ```text title="Output"
-time=2026-11-05T04:38:15Z level=info msg="Starting blackhole-threats" build_date=2026-11-05T04:26:59Z commit=8022bad go_arch=arm64 go_os=darwin go_version=go1.27.3 pid=72697 tag_version=v1.1.6-rc.7
-time=2026-11-05T04:38:15Z level=info msg="Loaded runtime configuration" cli_feeds=0 config_path=lab.yaml configured_feeds=1 default_community=64520:666 local_as=64520 min_ipv4_prefix_length=8 min_ipv6_prefix_length=16 peer_count=1 refresh_interval=2h0m0s router_id=198.51.100.10 run_mode=oneshot total_feeds=1
-time=2026-11-05T04:38:15Z level=info msg="Add Peer" component=gobgp key= topic=config
-time=2026-11-05T04:38:15Z level=info msg="Add a peer configuration" component=gobgp key=198.51.100.1 topic=Peer
-time=2026-11-05T04:38:15Z level=info msg="Started blackhole-threats"
-time=2026-11-05T04:38:15Z level=info msg="Parsed threat feed" prefixes_dropped=0 prefixes_read=4 source=./local-feed.txt
-time=2026-11-05T04:38:15Z level=info msg="Prepared community routes" community=64520:1200 feed_count=1 prefixes_dropped=0 prefixes_read=4 prefixes_summarized=3
-time=2026-11-05T04:38:15Z level=info msg="Refresh completed" active_routes=3 announced=3 duration_ms=2 withdrawn=0
-time=2026-11-05T04:38:15Z level=info msg="Completed single refresh cycle"
-time=2026-11-05T04:38:15Z level=info msg="Delete a peer configuration" component=gobgp key=198.51.100.1 topic=Peer
-time=2026-11-05T04:38:15Z level=info msg="Stopped blackhole-threats"
+2026-12-21T17:44:54Z INFO  server     Run started | version=1.2.0 commit=bc0da6a config=lab.yaml feeds=1 peers=1 local_as=64520 router_id=198.51.100.10 default_community=64520:666 min_ipv4_prefix_length=8 min_ipv6_prefix_length=16
+2026-12-21T17:44:54Z INFO  gobgp      Add Peer | key= topic=config
+2026-12-21T17:44:54Z INFO  gobgp      Add a peer configuration | key=198.51.100.1 topic=Peer
+2026-12-21T17:44:54Z INFO  feed       Feed read | feed=./local-feed.txt prefixes=4 dropped=0
+2026-12-21T17:44:54Z INFO  refresh    Community prepared | community=64520:1200 feeds=1 read=4 dropped=0 prefixes=3
+2026-12-21T17:44:54Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=3 removed=0 duration=1ms
+2026-12-21T17:44:54Z INFO  server     Stopping
+2026-12-21T17:44:54Z INFO  gobgp      Delete a peer configuration | key=198.51.100.1 topic=Peer
+2026-12-21T17:44:54Z INFO  server     Stopped
 ```
 
-Reading it from the top: the first line is the build (this run was on a Mac, hence
-`go_os=darwin`), and `Loaded runtime configuration` is what the daemon will run with. Check `local_as`, `router_id`, `peer_count` and `default_community`
-here before you point it at a real router. Lines with `component=gobgp` come from the embedded
-GoBGP server.
+Reading it from the top: `Run started` is what the daemon will run with. Check `local_as`,
+`router_id`, `peers` and `default_community` here before you point it at a real router. Lines
+from the `gobgp` component come from the embedded GoBGP server.
 
-`Parsed threat feed` found four prefixes in the file. `Prepared community routes` summarised
-them to three, because the two `/25`s make up `203.0.113.0/24`. `Refresh completed` then
-announced those three routes with community `64520:1200`: `198.51.100.10/32`, `203.0.113.0/24`
-and `2001:db8:10::/48`.
+`Feed read` found four prefixes in the file. `Community prepared` summarised them to three,
+because the two `/25`s make up `203.0.113.0/24`. `Refresh finished` then reports those three
+routes announced with community `64520:1200`: `198.51.100.10/32`, `203.0.113.0/24` and
+`2001:db8:10::/48`.
 
 :::note
 `-once` doesn't wait for BGP sessions to come up, and it stops the BGP server as soon as the
 refresh finishes, so a peer will usually never see these routes. Treat it as a check of the feeds
-and the route table. It also exits 0 when a feed fails, so look for `Failed to read threat feed`
-in its output rather than relying on the exit code.
+and the route table. It also exits 0 when a feed fails, so look for `Feed failed` in its output
+rather than relying on the exit code.
 :::
 
 ## Run it for real

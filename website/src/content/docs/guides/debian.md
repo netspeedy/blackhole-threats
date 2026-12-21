@@ -82,22 +82,26 @@ The daemon runs as root, so it can listen on port 179. The unit sets `NoNewPrivi
 files somewhere like `/var/lib/blackhole-threats/` and give their full path.
 
 If the daemon exits with an error, systemd restarts it after 5 seconds, and keeps doing so. A bad
-config therefore shows up as the same `level=fatal` line in the journal every few seconds rather
-than as a failed unit.
+config therefore shows up as the same `ERROR` line in the journal every few seconds rather than
+as a failed unit.
 
 ## Logs
 
-The daemon writes to standard output, which the unit sends to the journal under the identifier
-`blackhole-threats`:
+The daemon writes to standard output and standard error, which the unit sends to the journal under
+the identifier `blackhole-threats`:
 
 ```bash
 sudo journalctl -u blackhole-threats -f
 sudo journalctl -u blackhole-threats -n 100 --no-pager
+sudo journalctl -u blackhole-threats -p warning
 ```
 
-Lines are logfmt, `time=... level=... msg="..."` followed by fields. Add `-log-format json` to
-`EXTRA_OPTS` for one JSON object per line instead. [Log messages](/blackhole-threats/reference/logs/)
-lists every message.
+Each line has the level, the part of the daemon it comes from, a message and its fields, such as
+`INFO  refresh    Refresh finished | result=success ...`. The daemon leaves its own timestamp out
+in the journal and gives each line its priority, so `-p warning` shows only warnings and errors.
+Add `-log-format json` to `EXTRA_OPTS` for one JSON object per line instead, or `-log-format
+logfmt` for the `time=... level=... msg="..."` lines the daemon wrote by default before 1.2.0.
+[Log messages](/blackhole-threats/reference/logs/) lists every message.
 
 ## Upgrades and removal
 

@@ -185,9 +185,21 @@ The daemon refreshes every two hours unless you set `-refresh-rate`, and `-feed`
 adds a feed from the command line (repeat it for more). `SIGUSR1` refreshes the
 feeds and reconciles the routes straight away, and so do `SIGHUP` and, on a
 packaged install, `systemctl reload blackhole-threats`. None of them reloads the
-YAML or the flags, so restart the process after a config change. Logs are
-logfmt-style by default, which suits Docker, journald and syslog;
-`-log-format json` switches to newline-delimited JSON.
+YAML or the flags, so restart the process after a config change.
+
+Each log line has the time, the level, the part of the daemon it comes from, a
+message and its fields, with warnings and errors on standard error:
+
+```text
+2026-12-21T17:44:54Z INFO  refresh    Refresh finished | result=success feeds=1 prefixes=3 added=3 removed=0 duration=1ms
+```
+
+Under systemd the daemon leaves its own time out and gives each line its journal
+priority. `-log-format json` writes one JSON object per line instead. Before
+1.2.0 the default was logfmt (`time=... level=info msg="..."`); add
+`-log-format logfmt` if something of yours parses that, and see
+[Log messages](https://netspeedy.github.io/blackhole-threats/reference/logs/)
+for the new message and field names.
 
 ## Feed behavior
 
