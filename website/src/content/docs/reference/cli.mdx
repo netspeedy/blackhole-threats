@@ -70,9 +70,10 @@ was `logfmt`; [Log messages](/blackhole-threats/reference/logs/) has what change
 <FlagTable flags={info} />
 
 `-version` prints three lines: `blackhole-threats` and the version, then `commit:` and `built:`
-with the commit and the build date. A release build shows its tag, such as `v1.2.3`; a source
-build shows `git describe` output for the checkout. The Debian package's binary shows the
-package's upstream version without the `v`, such as `1.2.3`, and `commit: debian`.
+with the commit and the build date. A release build shows its tag, such as `v1.2.3`, and its
+commit; that includes the Debian packages from the releases and the APT repository. A source
+build shows `git describe` output for the checkout. A build straight from the Debian source
+package shows its upstream version without the `v`, such as `1.2.3`, and `commit: debian`.
 
 `-h` or `-help` prints the flags and their defaults to standard error and exits with code 0. An
 unknown flag or a value that won't parse, such as `-refresh-rate soon`, prints the same list after
