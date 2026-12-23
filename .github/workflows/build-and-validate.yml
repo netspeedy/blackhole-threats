@@ -107,6 +107,7 @@ jobs:
           bash -n scripts/next-release.sh
           bash -n scripts/open-automation-pr.sh
           bash -n scripts/prepare-debian-changelog.sh
+          bash -n scripts/push-pages-snapshot.sh
           bash -n scripts/update-debian-changelog.sh
           sh -n packaging/container/rootfs/usr/local/bin/blackhole-threats-entrypoint
 

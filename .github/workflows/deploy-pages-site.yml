@@ -35,6 +35,8 @@ jobs:
       actions: read
       contents: write
       pages: write
+    outputs:
+      snapshot_sha: ${{ steps.snapshot_push.outputs.sha }}
 
     steps:
       - name: Checkout repository
@@ -99,6 +101,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore latest published repository snapshot
+        id: restore
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,6 +110,7 @@ jobs:
 
           if [ "${{ steps.snapshot_branch.outcome }}" = "success" ]; then
             rsync -a --delete --exclude '.git' published-site/ site/
+            echo "restored_sha=$(git -C published-site rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           else
             mkdir -p pages-artifact
             gh run download "${{ steps.published.outputs.run_id }}" -n github-pages -D pages-artifact
@@ -197,22 +201,15 @@ jobs:
           test -f site/dists/stable/InRelease
           test -f site/website-metadata.json
 
+      # Only over the snapshot this run restored, so a newer APT publish is never pushed back.
       - name: Publish durable Pages snapshot branch
+        id: snapshot_push
         env:
           GH_TOKEN: ${{ github.token }}
+          RESTORED_SHA: ${{ steps.restore.outputs.restored_sha }}
         run: |
-          snapshot_root="$(mktemp -d)"
-          trap 'rm -rf "${snapshot_root}"' EXIT
-          git init -q "${snapshot_root}"
-          cd "${snapshot_root}"
-          git checkout --orphan pages-snapshot
-          git config user.name "netspeedy[bot]"
-          git config user.email "372500979+netspeedy[bot]@users.noreply.github.com"
-          cp -a "${GITHUB_WORKSPACE}/site/." .
-          git add --all
-          git commit -m "pages: snapshot ${GITHUB_SHA}"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin HEAD:pages-snapshot
+          sha="$(bash scripts/push-pages-snapshot.sh site "${RESTORED_SHA}" "pages: snapshot ${GITHUB_SHA}")"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
@@ -225,6 +222,7 @@ jobs:
       - build
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       id-token: write
       pages: write
     environment:
@@ -232,6 +230,24 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
+      # A snapshot pushed since the build belongs to a newer APT publish or Pages run, which
+      # deploys it, so this run's older artifact stays out.
+      - name: Check the snapshot is still this run's
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSHED_SHA: ${{ needs.build.outputs.snapshot_sha }}
+        run: |
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/branches/pages-snapshot" --jq .commit.sha)"
+          if [ "${current}" = "${PUSHED_SHA}" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            printf "pages-snapshot moved from \`%s\` to \`%s\` after this build; left the deploy to the run that moved it.\n" \
+              "${PUSHED_SHA}" "${current}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.current.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5
