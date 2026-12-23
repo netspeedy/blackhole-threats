@@ -1,3 +1,14 @@
+blackhole-threats (1.2.1-1) stable; urgency=medium
+
+  * Bump @babel/parser from 7.29.20 to 7.29.21 in /website in the babel group.
+  * Bump the website group in /website with 4 updates.
+  * Bump the website group in /website with 2 updates.
+  * Trust the netspeedy App's commits in the bot check (#353).
+  * Release and merge with the netspeedy App's token (#354).
+  * Lead the start-up block with Build and honour LOG_FORMAT (#355).
+
+ -- Simon Oakes <813389+soakes@users.noreply.github.com>  Wed, 23 Dec 2026 16:44:43 +0000
+
 blackhole-threats (1.2.0-1) stable; urgency=medium
 
   * Group the website's updates (#343).
