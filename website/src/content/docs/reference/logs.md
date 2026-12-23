@@ -88,8 +88,8 @@ With `-once` the daemon logs a single `Run started` line instead, with `version`
 `min_ipv4_prefix_length` and `min_ipv6_prefix_length`.
 
 The headline names the release, such as `1.2.3`, without a candidate's `-rc.1`. `Build` is the
-version exactly as it was stamped, then the commit when the binary knows it; the Debian package's
-binary is stamped with its upstream version, such as `1.2.3~rc.1`, and no commit. In
+version exactly as it was stamped, then the commit when the binary knows it; a build from the
+Debian source package is stamped with its upstream version, such as `1.2.3~rc.1`, and no commit. In
 `Run started`, `version` is the release the binary was built from, candidate included, so
 `1.2.3-rc.1`, or a Debian build's `1.2.3~rc.1`, shows as `1.2.3-rc.1`. A build that isn't from a
 release logs the version it was built with, or its commit. `-version` prints the version exactly
