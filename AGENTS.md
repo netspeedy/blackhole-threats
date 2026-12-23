@@ -179,8 +179,9 @@ The daemon follows the netspeedy logging standard. As it applies here:
 
 - `internal/logging` is the one formatter, installed on logrus as a hook. Formats:
   `console` (the default), `json` and `logfmt`, which stays for anything that
-  parses the output from before 1.2.0. An unknown `-log-format` logs one WARN and
-  falls back to `console`.
+  parses the output from before 1.2.0. `-log-format` picks it, or `LOG_FORMAT`
+  when the flag isn't given, the same variable the container entrypoint reads.
+  An unknown format logs one WARN and falls back to `console`.
 - A console line is `<time> <LEVEL> <component> <message>[ | <fields>]`: UTC to
   the second, the level padded to 5 and the component to 10. Levels are `DEBUG`,
   `INFO`, `WARN` and `ERROR`; logrus's panic and fatal print `ERROR`, and trace
@@ -199,7 +200,9 @@ The daemon follows the netspeedy logging standard. As it applies here:
   snake_case, from the standard's shared list where one fits. Pass durations as
   `time.Duration` and times as `time.Time`, and let the formatter write them.
 - The daemon starts with `logging.Started`, the headline and settings block;
-  `-once` logs one `Run started` line instead. `Status` is logged hourly with
+  `-once` logs one `Run started` line instead. The headline names the release
+  without a candidate's `-rc.N`, and the block's first setting is `Build:`, the
+  exact build with its commit (`buildinfo.Build`). `Status` is logged hourly with
   `state=serving`, the peers up out of configured, the routes announced and the
   last and next refresh. Every refresh ends with exactly one
   `Refresh finished | result=...`, and a failed one logs an ERROR with `error=`
@@ -215,8 +218,10 @@ The daemon follows the netspeedy logging standard. As it applies here:
   through `logging.RedactURLError`, including the config's feed errors.
 - `internal/logging/formatter_test.go` is the format contract test. Don't add
   tests of wording.
-- The container entrypoint's `log` helper writes the same console shape in POSIX
-  `sh`, because the image runs it with `/bin/sh`.
+- The container entrypoint's `log` helper is the POSIX `sh` one from
+  netspeedy/containers' `genssl/genssl.sh`, copied unchanged after
+  `component=entrypoint`, so it does console, `LOG_FORMAT=json` and the journal
+  the same way. Change it there and copy it back.
 - When a message or field changes, update `reference/logs.md` and every site
   page and README section that quotes it, the home page sample in
   `HomeTop.astro`, and the log greps in Build and Validate's smoke test and the

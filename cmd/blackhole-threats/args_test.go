@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,31 @@ feeds: []
 		}
 		if !strings.Contains(string(out), tc.want) || !strings.Contains(string(out), "-check-config") {
 			t.Errorf("blackhole-threats %s printed:\n%s\nwant %q and the usage", strings.Join(tc.args[2:], " "), out, tc.want)
+		}
+	}
+}
+
+// The container's entrypoint and the daemon both read LOG_FORMAT, and an explicit -log-format wins
+// over it, as it does in the container's smoke test.
+func TestLogFormatComesFromTheFlagThenLogFormat(t *testing.T) {
+	for _, tc := range []struct {
+		env, args string
+		want      string
+	}{
+		{"", "", "console"},
+		{"json", "", "json"},
+		{"json", "-log-format console", "console"},
+		{"", "-log-format logfmt", "logfmt"},
+	} {
+		t.Setenv("LOG_FORMAT", tc.env)
+		fs := flag.NewFlagSet("blackhole-threats", flag.ContinueOnError)
+		var f cliFlags
+		defineFlags(fs, &f)
+		if err := fs.Parse(strings.Fields(tc.args)); err != nil {
+			t.Fatal(err)
+		}
+		if got := logFormatName(fs, f.logFormat); got != tc.want {
+			t.Errorf("LOG_FORMAT=%q %s: %q, want %q", tc.env, tc.args, got, tc.want)
 		}
 	}
 }

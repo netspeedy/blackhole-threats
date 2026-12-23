@@ -50,15 +50,18 @@ time=2026-12-21T17:39:43Z level=info msg="Refresh finished" added=3 component=re
 ```
 
 In the journal, JSON and logfmt lines keep their own time and get their priority the same way, so
-`-p warning` works with them too. A `-log-format` the daemon doesn't know logs `Log format unknown`
-as a warning, with `log_format`, and carries on in the console format.
+`-p warning` works with them too. Without `-log-format`, the `LOG_FORMAT` environment variable
+picks the format. A format the daemon doesn't know logs `Log format unknown` as a warning, with
+`log_format`, and carries on in the console format.
 
 ## Startup
 
-The daemon starts with a headline naming its version, then the settings it runs with:
+The daemon starts with a headline naming its release, then the settings it runs with, starting
+with the exact build:
 
 ```text
 2026-12-21T17:44:54Z INFO  server     blackhole-threats 1.2.0 started
+2026-12-21T17:44:54Z INFO  server       Build:         v1.2.0-rc.1 (bc0da6a)
 2026-12-21T17:44:54Z INFO  server       Config:        lab.yaml
 2026-12-21T17:44:54Z INFO  server       Feeds:         1
 2026-12-21T17:44:54Z INFO  server       Refresh:       every 2h
@@ -68,14 +71,13 @@ The daemon starts with a headline naming its version, then the settings it runs 
 2026-12-21T17:44:54Z INFO  server       Community:     64520:666 for feeds without their own
 2026-12-21T17:44:54Z INFO  server       Min IPv4:      /8
 2026-12-21T17:44:54Z INFO  server       Min IPv6:      /16
-2026-12-21T17:44:54Z INFO  server       Commit:        bc0da6a
 2026-12-21T17:44:54Z INFO  server       Built:         2026-12-21T17:44:52Z
 2026-12-21T17:44:54Z INFO  server       Go:            go1.27.5 darwin/arm64
 ```
 
-It's one event, so JSON writes it as one object, with the settings as `config`, `feeds`,
+It's one event, so JSON writes it as one object, with the settings as `build`, `config`, `feeds`,
 `refresh`, `local_as`, `router_id`, `peers` (a list), `default_community`,
-`min_ipv4_prefix_length`, `min_ipv6_prefix_length`, `commit`, `built` and `go`. `Feeds` counts
+`min_ipv4_prefix_length`, `min_ipv6_prefix_length`, `built` and `go`. `Feeds` counts
 the feeds in the file and the `-feed` flags together, and says how many came from `-feed`.
 `Community` is the default for feeds without one, `<local ASN>:666`, or `none` when the local ASN
 is above 65535 and every feed has its own. `Min IPv4` and `Min IPv6` are the limits in force,
@@ -85,10 +87,13 @@ With `-once` the daemon logs a single `Run started` line instead, with `version`
 `config`, `feeds`, `peers` (how many), `local_as`, `router_id`, `default_community`,
 `min_ipv4_prefix_length` and `min_ipv6_prefix_length`.
 
-The version is the release the binary was built from, such as `1.2.3` or `1.2.3-rc.1`. A build
-from the Debian source package logs its upstream version the same way, so `1.2.3~rc.1` shows as
-`1.2.3-rc.1`. A build that isn't from a release logs the version it was built with, or its commit.
-`-version` prints the version exactly as it was stamped.
+The headline names the release, such as `1.2.3`, without a candidate's `-rc.1`. `Build` is the
+version exactly as it was stamped, then the commit when the binary knows it; the Debian package's
+binary is stamped with its upstream version, such as `1.2.3~rc.1`, and no commit. In
+`Run started`, `version` is the release the binary was built from, candidate included, so
+`1.2.3-rc.1`, or a Debian build's `1.2.3~rc.1`, shows as `1.2.3-rc.1`. A build that isn't from a
+release logs the version it was built with, or its commit. `-version` prints the version exactly
+as it was stamped.
 
 ## Each refresh
 
@@ -187,8 +192,8 @@ example when it can't listen on its port.
 
 ## Container entrypoint
 
-The container's entrypoint logs these before the daemon starts. They're always in the console
-format, because the entrypoint runs before the daemon reads `-log-format`.
+The container's entrypoint logs these before the daemon starts. They follow `LOG_FORMAT` and the
+journal the same way the daemon does, but not `-log-format`, which only the daemon reads.
 
 | Message | Component | Level | Fields |
 | --- | --- | --- | --- |
