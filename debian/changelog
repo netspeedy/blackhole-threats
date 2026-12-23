@@ -1,3 +1,13 @@
+blackhole-threats (1.2.2-1) stable; urgency=medium
+
+  * Say only a source-package build logs Build without a commit (#356).
+  * Never push an older APT repository back to pages-snapshot (#358).
+  * Say released Debian packages print their tag and commit (#357).
+  * Bump github.com/go-viper/mapstructure/v2 from 2.5.0 to 2.6.0.
+  * Bump i18next from 27.2.15 to 27.2.16 in /website in the website group.
+
+ -- Simon Oakes <813389+soakes@users.noreply.github.com>  Wed, 23 Dec 2026 19:24:52 +0000
+
 blackhole-threats (1.2.1-1) stable; urgency=medium
 
   * Bump @babel/parser from 7.29.20 to 7.29.21 in /website in the babel group.
