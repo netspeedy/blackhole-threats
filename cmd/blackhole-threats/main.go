@@ -29,6 +29,13 @@ func logVersion() string {
 	return buildinfo.DisplayVersion()
 }
 
+// releaseVersion is the release a person would name, which a candidate's version gives before its
+// -rc.N.
+func releaseVersion() string {
+	release, _, _ := strings.Cut(logVersion(), "-rc.")
+	return release
+}
+
 // logStartup logs the start-up block of a daemon: the headline, then the settings it runs with.
 func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int, refreshInterval time.Duration) {
 	peers := make([]string, 0, len(cfg.GoBGP.Neighbors))
@@ -49,7 +56,8 @@ func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int
 		communityText = "none, so every feed sets its own"
 	}
 
-	logging.Started("server", fmt.Sprintf("blackhole-threats %s started", logVersion()),
+	logging.Started("server", fmt.Sprintf("blackhole-threats %s started", releaseVersion()),
+		logging.Setting{Label: "Build", Key: "build", Value: buildinfo.Build()},
 		logging.Setting{Label: "Config", Key: "config", Value: cfgPath},
 		logging.Setting{Label: "Feeds", Key: "feeds", Value: configuredFeeds + extraFeeds, Text: feedsText},
 		logging.Setting{Label: "Refresh", Key: "refresh", Value: refreshInterval, Text: "every " + logging.FormatDuration(refreshInterval)},
@@ -59,7 +67,6 @@ func logStartup(cfgPath string, cfg config.File, configuredFeeds, extraFeeds int
 		logging.Setting{Label: "Community", Key: "default_community", Value: community, Text: communityText},
 		logging.Setting{Label: "Min IPv4", Key: "min_ipv4_prefix_length", Value: cfg.Limits.MinIPv4(), Text: fmt.Sprintf("/%d", cfg.Limits.MinIPv4())},
 		logging.Setting{Label: "Min IPv6", Key: "min_ipv6_prefix_length", Value: cfg.Limits.MinIPv6(), Text: fmt.Sprintf("/%d", cfg.Limits.MinIPv6())},
-		logging.Setting{Label: "Commit", Key: "commit", Value: buildinfo.ShortCommit()},
 		logging.Setting{Label: "Built", Key: "built", Value: buildinfo.BuildDate},
 		logging.Setting{Label: "Go", Key: "go", Value: fmt.Sprintf("%s %s/%s", runtime.Version(), runtime.GOOS, runtime.GOARCH)},
 	)
@@ -139,6 +146,17 @@ func argumentError(fs *flag.FlagSet) string {
 	return fmt.Sprintf("unexpected argument %q; blackhole-threats takes only flags", arg)
 }
 
+// logFormatName is -log-format when it's given, and otherwise LOG_FORMAT, which the container's
+// entrypoint reads too.
+func logFormatName(fs *flag.FlagSet, value string) string {
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "log-format" })
+	if env := os.Getenv("LOG_FORMAT"); !given && env != "" {
+		return env
+	}
+	return value
+}
+
 func main() {
 	stdout, stderr := logging.StandardStreams()
 	logging.NewOutput(logging.Console, stdout, stderr).Use(log.StandardLogger())
@@ -158,11 +176,12 @@ func main() {
 		return
 	}
 
-	format, known := logging.ParseFormat(flags.logFormat)
+	formatName := logFormatName(flag.CommandLine, flags.logFormat)
+	format, known := logging.ParseFormat(formatName)
 	output := logging.NewOutput(format, stdout, stderr)
 	output.Use(log.StandardLogger())
 	if !known {
-		logging.With("config", "log_format", flags.logFormat).Warn("Log format unknown")
+		logging.With("config", "log_format", formatName).Warn("Log format unknown")
 	}
 
 	selectedLogLevel := flags.logLevel

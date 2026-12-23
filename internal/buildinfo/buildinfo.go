@@ -43,6 +43,16 @@ func ShortCommit() string {
 	return commit
 }
 
+// Build is the exact build: the version as it was stamped, then the commit when the binary knows
+// it. debian/rules stamps the commit as "debian", which isn't one.
+func Build() string {
+	version, commit := DisplayVersion(), ShortCommit()
+	if commit == "unknown" || commit == "debian" || commit == version {
+		return version
+	}
+	return version + " (" + commit + ")"
+}
+
 // TagVersion returns the release tag the binary was built from, such as v1.2.3 or v1.2.3-rc.4, or
 // "unknown" when Version isn't a release.
 func TagVersion() string {

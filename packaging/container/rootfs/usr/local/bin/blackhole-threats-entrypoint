@@ -1,31 +1,88 @@
 #!/bin/sh
 set -eu
 
-# log LEVEL MESSAGE [KEY=VALUE...] writes a line the way the daemon's console format does, with
-# warnings and errors on stderr.
+component=entrypoint
+
+# systemd's journal keeps its own time, so a line written to it starts with its priority instead. The
+# journal is the stream whose device and inode JOURNAL_STREAM gives.
+journal_1='' journal_2=''
+if [ -n "${JOURNAL_STREAM:-}" ]; then
+  [ "$(stat -L -c %d:%i "/proc/$$/fd/1" 2>/dev/null)" != "${JOURNAL_STREAM}" ] || journal_1=1
+  [ "$(stat -L -c %d:%i "/proc/$$/fd/2" 2>/dev/null)" != "${JOURNAL_STREAM}" ] || journal_2=1
+fi
+
+log_format=console log_unknown='' log_block=''
+if [ -n "${LOG_FORMAT:-}" ]; then
+  log_format=$(printf '%s' "${LOG_FORMAT}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+  case ${log_format:=console} in
+    console | json) ;;
+    *) log_unknown=${log_format} log_format=console ;;
+  esac
+fi
+
+# A field's value, double-quoted when it holds a space, a quote or an equals sign.
+field() {
+  case $1 in
+    '' | *[[:space:]\"=]*) printf '"%s"' "$(printf '%s' "$1" | tr '\001-\037' ' ' | sed 's/[\\"]/\\&/g')" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# A string as a JSON value.
+json() {
+  printf '"%s"' "$(printf '%s' "$1" | tr '\001-\037' ' ' | sed 's/[\\"]/\\&/g')"
+}
+
+# log LEVEL EVENT [KEY=VALUE...]: the UTC time, level and component on every line, the fields after the
+# event as logfmt, and warnings and errors on stderr. LOG_FORMAT=json writes one JSON object instead.
+# With log_block set, the fields go below the event, as a start-up block.
 log() {
-    level="$1"
-    line="$2"
-    shift 2
-
-    separator=' | '
-    for field in "$@"; do
-        key="${field%%=*}"
-        value="${field#*=}"
-        case "$value" in
-            *' '* | *'"'* | *=*)
-                value="\"$(printf '%s' "$value" | sed 's/\\/\\\\/g; s/"/\\"/g')\""
-                ;;
-        esac
-        line="${line}${separator}${key}=${value}"
-        separator=' '
-    done
-
-    prefix="$(date -u '+%Y-%m-%dT%H:%M:%SZ') $(printf '%-5s %-10s' "$level" entrypoint)"
-    case "$level" in
-        WARN | ERROR) printf '%s %s\n' "$prefix" "$line" >&2 ;;
-        *) printf '%s %s\n' "$prefix" "$line" ;;
-    esac
+  if [ -n "${log_unknown}" ]; then
+    log_warned=${log_unknown} log_unknown=''
+    log WARN "Unknown LOG_FORMAT, logging as console" "log_format=${log_warned}"
+  fi
+  log_level=$1 log_event=$2 log_text=$2 log_json='' log_sep=' | ' log_width=0
+  log_fd=1 log_priority=6 log_journal=${journal_1}
+  shift 2
+  case ${log_level} in
+    ERROR) log_fd=2 log_priority=3 log_journal=${journal_2} ;;
+    WARN) log_fd=2 log_priority=4 log_journal=${journal_2} ;;
+    DEBUG) log_priority=7 ;;
+  esac
+  for log_field do
+    log_key=${log_field%%=*}
+    [ "${#log_key}" -le "${log_width}" ] || log_width=${#log_key}
+  done
+  for log_field do
+    log_key=${log_field%%=*} log_value=${log_field#*=}
+    if [ "${log_format}" = json ]; then
+      case ${log_value} in
+        '' | *[!0-9]* | 0?*) log_json="${log_json},\"${log_key}\":$(json "${log_value}")" ;;
+        *) log_json="${log_json},\"${log_key}\":${log_value}" ;;
+      esac
+      continue
+    fi
+    if [ -n "${log_block}" ]; then
+      log_label="$(printf '%s' "${log_key}" | cut -c1 | tr '[:lower:]' '[:upper:]')$(printf '%s' "${log_key#?}" | tr _ ' '):"
+      log_text="${log_text}
+$(printf '  %-*s%s' "$((log_width + 2))" "${log_label}" "${log_value}")"
+      continue
+    fi
+    log_text="${log_text}${log_sep}${log_key}=$(field "${log_value}")"
+    log_sep=' '
+  done
+  log_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  log_prefix=$(printf '%-5s %-10s ' "${log_level}" "${component}")
+  if [ "${log_format}" = json ]; then
+    log_text="{\"time\":\"${log_time}\",\"level\":\"${log_level}\",\"component\":\"${component}\",\"msg\":$(json "${log_event}")${log_json}}"
+    log_prefix=''
+  fi
+  if [ -n "${log_journal}" ]; then
+    log_prefix="<${log_priority}>${log_prefix}"
+  elif [ -n "${log_prefix}" ]; then
+    log_prefix="${log_time} ${log_prefix}"
+  fi
+  printf '%s\n' "${log_text}" | sed -e "s|^|${log_prefix}|" -e 's/ *$//' >&"${log_fd}"
 }
 
 DEFAULT_CONF="/config/blackhole-threats.yaml"
@@ -33,9 +90,9 @@ CONF_PATH="${BLACKHOLE_THREATS_CONF:-$DEFAULT_CONF}"
 EXTRA_OPTS="${BLACKHOLE_THREATS_EXTRA_OPTS:-}"
 
 if [ ! -f "$CONF_PATH" ]; then
-    if [ "$CONF_PATH" = "$DEFAULT_CONF" ]; then
-        log INFO "Config missing" "path=$CONF_PATH"
-        cat > "$CONF_PATH" <<'CONF'
+  if [ "$CONF_PATH" = "$DEFAULT_CONF" ]; then
+    log INFO "Config missing" "path=$CONF_PATH"
+    cat > "$CONF_PATH" <<'CONF'
 # Default configuration
 gobgp:
   global:
@@ -51,11 +108,11 @@ feeds:
 #  - url: http://localhost/drop.txt
 #    community: 64512:666
 CONF
-        log INFO "Default config written" "path=$CONF_PATH"
-    else
-        log ERROR "Config missing" "path=$CONF_PATH"
-        exit 1
-    fi
+    log INFO "Default config written" "path=$CONF_PATH"
+  else
+    log ERROR "Config missing" "path=$CONF_PATH"
+    exit 1
+  fi
 fi
 
 # Arguments given after the image name, as in docker run <image> -once, go to the daemon last, so

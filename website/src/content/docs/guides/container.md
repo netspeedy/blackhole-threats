@@ -60,6 +60,7 @@ placeholder, put your config there before the first run.
 | --- | --- | --- |
 | `BLACKHOLE_THREATS_CONF` | `/config/blackhole-threats.yaml` | The config file to run with. If you point it anywhere else and the file isn't there, the container logs `Config missing` as an error and exits instead of writing a placeholder. |
 | `BLACKHOLE_THREATS_EXTRA_OPTS` | empty | More flags, separated by spaces, added after `-conf` and before any [given after the image name](#flags-after-the-image-name). |
+| `LOG_FORMAT` | `console` | `json` for one JSON object per line, from the entrypoint as well as the daemon. A `-log-format` flag wins over it for the daemon's own lines. |
 
 For example, JSON logs, debug output and a 15 minute refresh:
 
@@ -67,7 +68,8 @@ For example, JSON logs, debug output and a 15 minute refresh:
 docker run -d \
   -p 179:179 \
   -v "$PWD/config:/config" \
-  -e BLACKHOLE_THREATS_EXTRA_OPTS="-log-format json -log-level debug -refresh-rate 15m" \
+  -e LOG_FORMAT=json \
+  -e BLACKHOLE_THREATS_EXTRA_OPTS="-log-level debug -refresh-rate 15m" \
   --name blackhole-threats \
   ghcr.io/netspeedy/blackhole-threats:latest
 ```
