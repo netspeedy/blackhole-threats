@@ -337,6 +337,12 @@ The daemon follows the netspeedy logging standard. As it applies here:
 - Website-only GitHub Pages refreshes from `main` should reuse the latest
   published repository snapshot rather than forcing a new release tag or
   rebuilding unsigned repository metadata.
+- Deploy Pages Site pushes `pages-snapshot` only over the commit it restored
+  (`scripts/push-pages-snapshot.sh`, `--force-with-lease`). If an APT publish
+  moved the branch meanwhile, the newer snapshot's repository, keyring files
+  and metadata replace the run's own before it pushes again, and its deploy job
+  stands down when the branch has moved past what it pushed. A plain force push
+  there put v1.2.1's repository back to v1.2.0 on 23 December 2026.
 - Both Pages workflows write the stable release's tag and the archive key's
   fingerprint to a JSON file, pass it to the build in `SITE_METADATA_FILE` and
   publish it as `website-metadata.json`. Publish Signed Debian Repository takes
