@@ -58,7 +58,7 @@ if git diff --cached --quiet; then
   fi
   exit 0
 fi
-git -c user.name=netspeedybot -c user.email=45371234+netspeedybot@users.noreply.github.com commit -q -m "${title}"
+git -c user.name="netspeedy[bot]" -c user.email="372500979+netspeedy[bot]@users.noreply.github.com" commit -q -m "${title}"
 
 changed=false
 if [[ -z "${current}" ]] ||

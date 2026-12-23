@@ -48,7 +48,8 @@ jobs:
           github.event.workflow_run.actor.login == 'app/github-actions' ||
           github.event.workflow_run.actor.login == 'github-actions' ||
           github.event.workflow_run.actor.login == 'github-actions[bot]' ||
-          github.event.workflow_run.actor.login == 'netspeedybot'
+          github.event.workflow_run.actor.login == 'netspeedybot' ||
+          github.event.workflow_run.actor.login == 'netspeedy[bot]'
         )
       )
     runs-on: ubuntu-latest
