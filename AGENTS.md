@@ -421,11 +421,13 @@ The daemon follows the netspeedy logging standard. As it applies here:
 
 ## GitHub Actions & Public Repo Security
 
-- Workflows that commit or tag do so as `netspeedybot`
-  (`45371234+netspeedybot@users.noreply.github.com`), never as
-  `github-actions[bot]`; only the squash of a PR `GITHUB_TOKEN` opened lands as
-  `github-actions[bot]`. `automated-only.sh` trusts both emails, so nobody
-  commits or opens pull requests as netspeedybot by hand.
+- Workflows that commit or tag do so as `netspeedy[bot]`
+  (`372500979+netspeedy[bot]@users.noreply.github.com`), the netspeedy GitHub
+  App, with a token each job mints from the App's key in the step before it's
+  used; never as `github-actions[bot]`. Only the squash of a PR `GITHUB_TOKEN`
+  opened lands as `github-actions[bot]`. `automated-only.sh` trusts both, and
+  netspeedybot's, which older commits carry, so nobody uses the App's key by
+  hand.
 - Treat this as a public repository. Favor least privilege and assume workflow
   changes are security-sensitive.
 - Pull requests should validate code and packaging, but should not gain access
@@ -517,32 +519,28 @@ The daemon follows the netspeedy logging standard. As it applies here:
   byte-identical to cctx's and access's copies). Dependabot rebases only on a
   conflict, so a pull request that went red against an older `main` would
   never run its checks again. The merge goes through GitHub's merge API with
-  `AUTOMATION_AUTOMERGE_TOKEN`, so GitHub signs it as netspeedybot's, the
-  per-commit check accepts it, and its push starts Build and Validate and
-  Container Image; `[dependabot skip]` in its message keeps Dependabot
-  managing the branch. Those runs are netspeedybot's, so the merge job's
+  the App's token, so GitHub signs it as netspeedy[bot]'s, the per-commit
+  check accepts it, and its push starts Build and Validate and Container
+  Image; `[dependabot skip]` in its message keeps Dependabot managing the
+  branch. Those runs are netspeedy[bot]'s, so the merge job's
   `workflow_run` condition admits that actor alongside Dependabot and
   `github-actions[bot]`; the candidate step and `automated-pr.sh` still decide
   what merges.
 - The pin refresh is titled `container:`, because everything it changes ships
   in the image, and the site's npm updates are titled `chore:`, because the
   site isn't in the package.
-- Dependabot Merge merges with the `AUTOMATION_AUTOMERGE_TOKEN` organisation
-  secret. Without it the workflow falls back to `GITHUB_TOKEN`, whose merges
-  start no push workflows, so `main` isn't validated and nothing releases, and
-  which can't merge pull requests that change `.github/workflows/`. If
-  automated merges stop releasing, check the secret is still shared with this
-  repository.
+- Dependabot Merge merges with a token it mints from the App's key,
+  `NETSPEEDY_APP_PRIVATE_KEY`, which the `release` Environment holds, so both
+  its jobs take that Environment. `GITHUB_TOKEN`'s merges would start no push
+  workflows, so `main` wouldn't be validated and nothing would release, and it
+  can't merge pull requests that change `.github/workflows/`. If automated
+  merges stop, check the key is still in the Environment.
 - Release automation pushes the `debian/changelog` commit and the stable tag,
-  and `Promote Release Candidate` the stable tag, with
-  `RELEASE_AUTOMATION_TOKEN`, which the `release` environment holds and only
-  `main` and `v*` tags can use. Both fail without it, because
-  a commit or tag pushed with `GITHUB_TOKEN` starts no workflows. The candidate
-  tag can fall back to `GITHUB_TOKEN`, since Automated Release Candidate
-  dispatches the candidate's Release Assets and Container Image runs itself,
-  but GitHub refuses that push when a release-bearing commit changed
-  `.github/workflows/`. Keep that token to contents and workflows write; don't
-  introduce broader personal tokens.
+  and `Promote Release Candidate` the stable tag, with the App's token, whose
+  key the `release` environment holds and only `main` and `v*` tags can use.
+  Both fail without it, because a commit or tag pushed with `GITHUB_TOKEN`
+  starts no workflows. Each release token is minted with contents and
+  workflows write only; don't widen it.
 - If you change workflow behavior, update the matching rules in this section
   and in Versioning, Release, and Packaging Rules in the same change, and the
   README's APT repository or contributing sections when what users see

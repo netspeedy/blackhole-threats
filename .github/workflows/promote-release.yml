@@ -92,21 +92,30 @@ jobs:
           bash .image-check/scripts/check-image.sh --expect-version "${PRERELEASE_TAG}" --expect-revision "${RELEASE_SHA}" \
             --annotations "ghcr.io/${GITHUB_REPOSITORY}:${PRERELEASE_TAG}"
 
+      - name: Mint the App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23li3yFK9Ms8wy1XPh
+          private-key: ${{ secrets.NETSPEEDY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       - name: Create and push stable tag
         env:
-          RELEASE_AUTOMATION_TOKEN: ${{ secrets.RELEASE_AUTOMATION_TOKEN }}
+          RELEASE_AUTOMATION_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
 
           # A tag pushed with GITHUB_TOKEN starts no workflows, so the publish runs this waits for
           # would never begin.
           if [ -z "${RELEASE_AUTOMATION_TOKEN:-}" ]; then
-            echo "RELEASE_AUTOMATION_TOKEN is required to push the stable tag so its publish workflows run." >&2
+            echo "The App's token is required to push the stable tag so its publish workflows run." >&2
             exit 1
           fi
 
-          git config user.name "netspeedybot"
-          git config user.email "45371234+netspeedybot@users.noreply.github.com"
+          git config user.name "netspeedy[bot]"
+          git config user.email "372500979+netspeedy[bot]@users.noreply.github.com"
           git tag -a "${{ steps.promote.outputs.stable_tag }}" "${{ steps.promote.outputs.release_sha }}" \
             -m "Promote ${{ steps.promote.outputs.prerelease_tag }} to ${{ steps.promote.outputs.stable_tag }}"
           git push "https://x-access-token:${RELEASE_AUTOMATION_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
