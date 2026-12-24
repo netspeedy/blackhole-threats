@@ -99,8 +99,7 @@ sudo journalctl -u blackhole-threats -p warning
 Each line has the level, the part of the daemon it comes from, a message and its fields, such as
 `INFO  refresh    Refresh finished | result=success ...`. The daemon leaves its own timestamp out
 in the journal and gives each line its priority, so `-p warning` shows only warnings and errors.
-Add `-log-format json` to `EXTRA_OPTS` for one JSON object per line instead, or `-log-format
-logfmt` for the `time=... level=... msg="..."` lines the daemon wrote by default before 1.2.0.
+Add `-log-format json` to `EXTRA_OPTS` for one JSON object per line instead.
 [Log messages](/blackhole-threats/reference/logs/) lists every message.
 
 ## Upgrades and removal

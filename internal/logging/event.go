@@ -21,7 +21,7 @@ func With(component string, keyValues ...any) *log.Entry {
 }
 
 // Setting is one line of a start-up block. The console shows Label and Text, or Value when Text is
-// empty; JSON and logfmt write Key and Value.
+// empty; JSON writes Key and Value.
 type Setting struct {
 	Label string
 	Key   string

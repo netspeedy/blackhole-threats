@@ -7,12 +7,13 @@ blackhole-threats writes one line per event. Information and debug lines go to s
 warnings and errors to standard error. Under systemd both go to the journal, and in the container
 to `docker logs`.
 
-:::note[The default changed in 1.2.0]
-Before 1.2.0 the daemon wrote logfmt (`time=... level=info msg="..."`) by default. If something of
-yours parses that, add `-log-format logfmt` to keep the shape, or move it to `-log-format json`.
-The messages and field names changed in the same release in every format, so check what you match
-against the tables on this page; [Messages before 1.2.0](#messages-before-120) maps the old ones
-to the new.
+:::note[logfmt is gone]
+Before 1.2.0 the daemon wrote logfmt (`time=... level=info msg="..."`) by default, and until 1.2.3
+`-log-format logfmt` kept that shape. Now `logfmt` is a format the daemon doesn't know: it logs a
+warning and writes the console format. If something of yours parses the log, move it to
+`-log-format json`. The messages and field names changed in 1.2.0, so check what you match against
+the tables on this page; [Messages before 1.2.0](#messages-before-120) maps the old ones to the
+new.
 :::
 
 ## Formats
@@ -42,15 +43,8 @@ the fields in the same order, with numbers as numbers:
 {"time":"2026-12-21T17:39:42Z","level":"INFO","component":"refresh","msg":"Refresh finished","result":"success","feeds":2,"failed_feeds":1,"prefixes":3,"added":3,"removed":0,"duration":"0ms"}
 ```
 
-`-log-format logfmt` writes `time`, `level` and `msg`, then every field, `component` included, in
-alphabetical order. Its levels are `debug`, `info`, `warning`, `error` and `fatal`:
-
-```text
-time=2026-12-21T17:39:43Z level=info msg="Refresh finished" added=3 component=refresh duration=1ms failed_feeds=1 feeds=2 prefixes=3 removed=0 result=success
-```
-
-In the journal, JSON and logfmt lines keep their own time and get their priority the same way, so
-`-p warning` works with them too. Without `-log-format`, the `LOG_FORMAT` environment variable
+In the journal, JSON lines keep their own time and get their priority the same way, so `-p warning`
+works with them too. Without `-log-format`, the `LOG_FORMAT` environment variable
 picks the format. A format the daemon doesn't know logs `Log format unknown` as a warning, with
 `log_format`, and carries on in the console format.
 

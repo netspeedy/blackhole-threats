@@ -197,10 +197,10 @@ message and its fields, with warnings and errors on standard error:
 Under systemd the daemon leaves its own time out and gives each line its journal
 priority. `-log-format json`, or `LOG_FORMAT=json` in the environment, writes
 one JSON object per line instead. Before 1.2.0 the default was logfmt
-(`time=... level=info msg="..."`); add `-log-format logfmt` if something of
-yours parses that, and see
+(`time=... level=info msg="..."`), which the daemon no longer writes; if
+something of yours parses the log, move it to JSON, and see
 [Log messages](https://netspeedy.github.io/blackhole-threats/reference/logs/)
-for the new message and field names.
+for the message and field names.
 
 ## Feed behavior
 

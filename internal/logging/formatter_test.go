@@ -104,18 +104,17 @@ func TestJournalModeUsesPrioritiesAndNoTimestamp(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 
-	// JSON and logfmt keep their time, and take the priority too.
-	for _, format := range []Format{JSON, Logfmt} {
-		var stdout, stderr bytes.Buffer
-		o = NewOutput(format, Stream{Writer: &stdout, Journal: true}, Stream{Writer: &stderr, Journal: true})
-		fire(t, o, log.InfoLevel, "Status", With("server"))
-		fire(t, o, log.WarnLevel, "Feed failed", With("feed"))
-		if !strings.HasPrefix(stdout.String(), "<6>") || !strings.Contains(stdout.String(), "2026-12-22T03:15:31Z") {
-			t.Errorf("format %v: stdout = %q, want <6> and the time", format, stdout.String())
-		}
-		if !strings.HasPrefix(stderr.String(), "<4>") {
-			t.Errorf("format %v: stderr = %q, want <4>", format, stderr.String())
-		}
+	// JSON keeps its time, and takes the priority too.
+	stdout.Reset()
+	stderr.Reset()
+	o = NewOutput(JSON, Stream{Writer: &stdout, Journal: true}, Stream{Writer: &stderr, Journal: true})
+	fire(t, o, log.InfoLevel, "Status", With("server"))
+	fire(t, o, log.WarnLevel, "Feed failed", With("feed"))
+	if !strings.HasPrefix(stdout.String(), "<6>") || !strings.Contains(stdout.String(), "2026-12-22T03:15:31Z") {
+		t.Errorf("stdout = %q, want <6> and the time", stdout.String())
+	}
+	if !strings.HasPrefix(stderr.String(), "<4>") {
+		t.Errorf("stderr = %q, want <4>", stderr.String())
 	}
 }
 
@@ -284,7 +283,7 @@ func TestFormatDuration(t *testing.T) {
 }
 
 func TestParseFormatFallsBackToConsole(t *testing.T) {
-	if format, ok := ParseFormat("yaml"); ok || format != Console {
-		t.Errorf(`ParseFormat("yaml") = %v, %v, want Console, false`, format, ok)
+	if format, ok := ParseFormat("logfmt"); ok || format != Console {
+		t.Errorf(`ParseFormat("logfmt") = %v, %v, want Console, false`, format, ok)
 	}
 }
