@@ -174,7 +174,7 @@ jobs:
           out="$(timeout 60 docker run --rm \
             -v "$PWD/.tmp-config:/config" \
             -e BLACKHOLE_THREATS_EXTRA_OPTS="-log-format bogus" \
-            blackhole-threats:test -log-format logfmt -check-config 2>&1)"
+            blackhole-threats:test -log-format json -check-config 2>&1)"
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -F 'configuration OK'
           if printf '%s\n' "$out" | grep -F 'Log format unknown'; then

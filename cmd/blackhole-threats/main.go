@@ -122,7 +122,7 @@ func defineFlags(fs *flag.FlagSet, f *cliFlags) {
 	fs.StringVar(&f.cfgPath, "conf", "blackhole-threats.yaml", "Configuration file")
 	fs.BoolVar(&f.checkConfig, "check-config", false, "Validate configuration and exit")
 	fs.BoolVar(&f.debug, "debug", false, "Enable debug logging")
-	fs.StringVar(&f.logFormat, "log-format", "console", "Log format (console, json or logfmt)")
+	fs.StringVar(&f.logFormat, "log-format", "console", "Log format (console or json)")
 	fs.StringVar(&f.logLevel, "log-level", "info", "Log level (panic, fatal, error, warn, info, debug, trace)")
 	fs.BoolVar(&f.once, "once", false, "Run a single refresh cycle and exit")
 	fs.DurationVar(&f.refreshRate, "refresh-rate", 2*time.Hour, "Refresh timer")

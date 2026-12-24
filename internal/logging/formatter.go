@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +17,6 @@ type Format int
 const (
 	Console Format = iota
 	JSON
-	Logfmt
 )
 
 // ParseFormat returns the format a -log-format value names, and false with Console for a name it
@@ -29,8 +27,6 @@ func ParseFormat(name string) (Format, bool) {
 		return Console, true
 	case "json":
 		return JSON, true
-	case "logfmt":
-		return Logfmt, true
 	default:
 		return Console, false
 	}
@@ -127,16 +123,14 @@ func priority(level log.Level) int {
 	}
 }
 
-// render writes entry in format. In the journal, a JSON or logfmt line keeps its time and gets the
-// priority prefix, which the journal strips, so the stored line is unchanged.
+// render writes entry in format. In the journal, a JSON line keeps its time and gets the priority
+// prefix, which the journal strips, so the stored line is unchanged.
 func render(format Format, journal bool, entry *log.Entry) []byte {
 	ev := newEvent(entry)
 	var line []byte
 	switch format {
 	case JSON:
 		line = renderJSON(ev)
-	case Logfmt:
-		line = renderLogfmt(ev)
 	default:
 		return renderConsole(ev, journal)
 	}
@@ -207,38 +201,6 @@ func renderJSON(ev event) []byte {
 	}
 	b.WriteString("}\n")
 	return b.Bytes()
-}
-
-// renderLogfmt keeps logrus's level names and sorts every field by key, for anything that parses
-// that shape.
-func renderLogfmt(ev event) []byte {
-	values := map[string]any{componentKey: ev.component}
-	for _, s := range ev.settings {
-		values[s.Key] = s.Value
-	}
-	for _, f := range ev.fields {
-		values[f.key] = f.value
-	}
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-
-	var b bytes.Buffer
-	fmt.Fprintf(&b, "time=%s level=%s msg=%s", ev.time.UTC().Format(time.RFC3339), ev.level, logfmtValue(ev.msg))
-	for _, key := range keys {
-		fmt.Fprintf(&b, " %s=%s", key, logfmtValue(textValue(values[key])))
-	}
-	b.WriteByte('\n')
-	return b.Bytes()
-}
-
-func logfmtValue(text string) string {
-	if strings.ContainsAny(text, " \t\n\r\"'=") {
-		return strconv.Quote(text)
-	}
-	return text
 }
 
 // quote double-quotes a console value only when it holds a space, a quote or an equals sign.
