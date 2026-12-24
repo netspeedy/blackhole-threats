@@ -64,7 +64,7 @@ func TestLogFormatComesFromTheFlagThenLogFormat(t *testing.T) {
 		{"", "", "console"},
 		{"json", "", "json"},
 		{"json", "-log-format console", "console"},
-		{"", "-log-format logfmt", "logfmt"},
+		{"", "-log-format json", "json"},
 	} {
 		t.Setenv("LOG_FORMAT", tc.env)
 		fs := flag.NewFlagSet("blackhole-threats", flag.ContinueOnError)

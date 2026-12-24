@@ -23,7 +23,7 @@ export const running = [
 ];
 
 export const logging = [
-  { flag: "-log-format", arg: "FORMAT", default: "console", description: "`console` for aligned lines a person can read, `json` for one JSON object per line, or `logfmt` for `time=... level=... msg=...` lines. Without the flag, the `LOG_FORMAT` environment variable sets it." },
+  { flag: "-log-format", arg: "FORMAT", default: "console", description: "`console` for aligned lines a person can read, or `json` for one JSON object per line. Without the flag, the `LOG_FORMAT` environment variable sets it." },
   { flag: "-log-level", arg: "LEVEL", default: "info", description: "`panic`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`." },
   { flag: "-debug", description: "Log at `debug`, whatever `-log-level` says." },
 ];
@@ -63,7 +63,8 @@ Both flags are checked before the config is loaded. A bad `-log-level` stops the
 anything else; a `-log-format` it doesn't know gets a warning, and the daemon carries on in the
 console format. `-log-level` takes logrus's level names, and the log itself has four levels:
 `panic` and `fatal` lines are written as `ERROR`, and `trace` as `DEBUG`. Before 1.2.0 the default
-was `logfmt`; [Log messages](/blackhole-threats/reference/logs/) has what changed.
+was logfmt, and 1.2.3 dropped it; [Log messages](/blackhole-threats/reference/logs/) has what
+changed.
 
 ## Information
 

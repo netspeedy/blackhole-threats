@@ -178,10 +178,10 @@ automation.
 The daemon follows the netspeedy logging standard. As it applies here:
 
 - `internal/logging` is the one formatter, installed on logrus as a hook. Formats:
-  `console` (the default), `json` and `logfmt`, which stays for anything that
-  parses the output from before 1.2.0. `-log-format` picks it, or `LOG_FORMAT`
+  `console` (the default) and `json`. `-log-format` picks it, or `LOG_FORMAT`
   when the flag isn't given, the same variable the container entrypoint reads.
-  An unknown format logs one WARN and falls back to `console`.
+  An unknown format logs one WARN and falls back to `console`; that includes
+  `logfmt`, which 1.2.3 dropped.
 - A console line is `<time> <LEVEL> <component> <message>[ | <fields>]`: UTC to
   the second, the level padded to 5 and the component to 10. Levels are `DEBUG`,
   `INFO`, `WARN` and `ERROR`; logrus's panic and fatal print `ERROR`, and trace
@@ -190,8 +190,8 @@ The daemon follows the netspeedy logging standard. As it applies here:
   value gets the full prefix.
 - When stdout or stderr is the stream `JOURNAL_STREAM` names (compared by
   device and inode), every line on it starts with the sd-daemon priority (`<3>`
-  to `<7>`), which journald strips. Console lines also drop the time; JSON and
-  logfmt keep it.
+  to `<7>`), which journald strips. Console lines also drop the time; JSON keeps
+  it.
 - INFO and DEBUG go to stdout, WARN and ERROR to stderr, in one write per event
   under a lock that GoBGP's logger shares.
 - Call sites use `logging.With(component, key, value, ...)`, so fields keep the
