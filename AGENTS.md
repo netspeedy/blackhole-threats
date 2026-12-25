@@ -514,8 +514,8 @@ The daemon follows the netspeedy logging standard. As it applies here:
   with the next stable release or a dispatch from `main` with the current stable
   tag as `release_ref`. After 31 March 2027, merge the `ci/drop-old-apt-key`
   branch's pull request, dispatch the workflow the same way, and delete
-  `APT_GPG_PRIVATE_KEY`, `APT_GPG_PASSPHRASE` and `APT_GPG_KEY_ID` from
-  `apt-repository`.
+  `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` from `apt-repository`.
+  `APT_GPG_KEY_ID`, which nothing read, was deleted on 25 December 2026.
 - Dependabot pull requests merge as soon as Build and Validate passes on their
   head. Refresh Build and Runtime Pins opens its pull request with
   `GITHUB_TOKEN`, so its `pull_request` workflows don't start; it dispatches
