@@ -1,0 +1,22 @@
+{
+  "site_url": "https://netspeedy.github.io/blackhole-threats/",
+  "latest_release": {
+    "tag_name": "v1.2.4",
+    "html_url": "https://github.com/netspeedy/blackhole-threats/releases/tag/v1.2.4"
+  },
+  "release_commit": "4badf5c3a6226b24689497963bcb01947c4c0ffd",
+  "docs_versions": [
+    {
+      "version": "v1.1",
+      "release": "v1.1.17"
+    }
+  ],
+  "apt_repository": {
+    "available": true,
+    "url": "https://netspeedy.github.io/blackhole-threats/",
+    "suite": "stable",
+    "component": "main",
+    "key_url": "https://netspeedy.github.io/blackhole-threats/blackhole-threats-archive-keyring.gpg",
+    "fingerprint": "4C2B 3B18 A18D 5438 9A85 3DD8 D071 12ED B15B FA58"
+  }
+}
