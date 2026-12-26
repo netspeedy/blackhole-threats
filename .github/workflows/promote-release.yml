@@ -75,6 +75,21 @@ jobs:
             echo "release_sha=${release_sha}"
           } >> "${GITHUB_OUTPUT}"
 
+      # A promotion started as the candidate is tagged would otherwise check its image before
+      # Container Image has pushed it.
+      - name: Wait for the candidate's image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE_TAG: ${{ steps.promote.outputs.prerelease_tag }}
+          RELEASE_SHA: ${{ steps.promote.outputs.release_sha }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY}:${PRERELEASE_TAG}"
+          if docker buildx imagetools inspect "${image}" >/dev/null 2>&1; then
+            echo "${image} is published"
+          else
+            bash scripts/wait-for-tag-workflow-runs.sh "${PRERELEASE_TAG}" "${RELEASE_SHA}" container-image.yml
+          fi
+
       - name: Check out the image check
         uses: actions/checkout@v7
         with:
