@@ -418,7 +418,9 @@ The daemon follows the netspeedy logging standard. As it applies here:
   index and manifest annotations match the labels. Automated Release Candidate
   waits on that run, and Promote Release Candidate runs the same check on the
   candidate's image, against the candidate's tag and commit, before it tags
-  stable. The publish job builds with the release tag as the version, so the
+  stable. When the candidate's image isn't published yet, it first waits for the
+  candidate's Container Image run, so a promotion started as the candidate is
+  tagged waits rather than fails. The publish job builds with the release tag as the version, so the
   label always matches the tag the image is pushed as. Both take the script from
   the workflow's own commit. Don't replay a tag older than v1.1.17: the check
   runs only after the push, so the replay rebuilds that release from its own
