@@ -1,0 +1,1 @@
+import{i as e,r,t}from"./theme.DXgBjIfb.js";r(e=>{document.querySelectorAll(`ns-theme-switch button`).forEach(r=>{r.setAttribute(`aria-pressed`,String(r.dataset.value===e))})});var n=class extends HTMLElement{connectedCallback(){this.addEventListener(`click`,r=>{let n=r.target.closest(`button[data-value]`);n&&t(e(n.dataset.value))})}};customElements.define(`ns-theme-switch`,n);
