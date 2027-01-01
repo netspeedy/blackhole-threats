@@ -435,7 +435,7 @@ jobs:
 
       - name: Draft the release notes without saving them
         if: steps.drafter.outputs.changed == 'true'
-        uses: release-drafter/release-drafter@v8.0.0
+        uses: release-drafter/release-drafter@v8.1.0
         with:
           config-name: file:release-drafter.yml
           commitish: main
